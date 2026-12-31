@@ -4,7 +4,10 @@ Newest first. Every merged pull request adds a line under Unreleased; a release 
 
 ## Unreleased
 
+## 0.2.8
+
 - Fixed: the Claude Code plugin told Claude about broken braces, environments and missing files after an edit, but not about a reference left without its label or a citation key with no entry. It now passes those on too, only the ones the edit caused: warnings the paper already had stay quiet.
+- Updated dependencies: KaTeX 0.19.4, ProseMirror, and the Rust libraries.
 
 ## 0.2.7
 

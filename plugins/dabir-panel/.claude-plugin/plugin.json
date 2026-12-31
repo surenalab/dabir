@@ -1,7 +1,7 @@
 {
   "name": "dabir-panel",
   "displayName": "Dabir panel",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "description": "A panel beside the chat for LaTeX papers: whether the source holds together after each edit, every change the agent made with its diff and an Undo, and one press to compile and open the PDF.",
   "author": { "name": "Surena Lab", "url": "https://surenalab.com" },
   "homepage": "https://surenalab.com/dabir",
