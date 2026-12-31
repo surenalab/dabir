@@ -495,6 +495,10 @@ pub fn worktree_add(root: &Path, run_id: &str) -> Result<PathBuf, String> {
             .args(["worktree", "remove", "--force"])
             .arg(&dir)
             .output();
+        let _ = crate::spawn::tool("git")
+            .current_dir(root)
+            .args(["branch", "-D", &format!("dabir/{}", run_id)])
+            .output();
         return Err(e);
     }
     // The agent works in the paper's folder inside the worktree, which is the whole repository.
@@ -584,10 +588,13 @@ pub fn sync_working_copy(root: &Path, run_id: &str) -> Result<Vec<String>, Strin
             if dst.is_file() && std::fs::read(&src).ok() == std::fs::read(&dst).ok() {
                 continue;
             }
-            if let Some(p) = dst.parent() {
-                std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
+            carry(&workdir, &wt, &rel)?;
+        } else if let Ok(meta) = std::fs::symlink_metadata(&src) {
+            // A link to a folder or to nothing, or a repository of its own: carried once, or not at all.
+            if !meta.is_symlink() || cfg!(not(unix)) || std::fs::symlink_metadata(&dst).is_ok() {
+                continue;
             }
-            std::fs::copy(&src, &dst).map_err(|e| format!("{}: {}", rel, e))?;
+            carry(&workdir, &wt, &rel)?;
         } else if dst.exists() {
             std::fs::remove_file(&dst).map_err(|e| format!("{}: {}", rel, e))?;
         } else {
@@ -644,6 +651,35 @@ fn has_identity(dir: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// Bring one uncommitted path of the checkout into a run's worktree. A file, or a link to one, arrives as its content.
+/// A link to a folder (Set Up Memory makes one per skill) or to nothing arrives as a link; when it leads out of the
+/// repository by a relative path it is made absolute, since the worktree sits elsewhere. A plain folder in Git's list
+/// is somebody else's repository inside this one: it stays out of the run.
+fn carry(workdir: &Path, wt: &Path, rel: &str) -> Result<(), String> {
+    let (src, dst) = (workdir.join(rel), wt.join(rel));
+    let err = |e: std::io::Error| format!("{}: {}", rel, e);
+    let is_link = std::fs::symlink_metadata(&src).map_err(err)?.is_symlink();
+    if src.is_dir() && !is_link {
+        return Ok(());
+    }
+    if let Some(p) = dst.parent() {
+        std::fs::create_dir_all(p).map_err(err)?;
+    }
+    if src.is_file() {
+        return std::fs::copy(&src, &dst).map(|_| ()).map_err(err);
+    }
+    #[cfg(unix)]
+    {
+        let target = match src.canonicalize() {
+            Ok(real) if !real.starts_with(workdir) => real,
+            _ => std::fs::read_link(&src).map_err(err)?,
+        };
+        let _ = std::fs::remove_file(&dst);
+        std::os::unix::fs::symlink(target, &dst).map_err(err)?;
+    }
+    Ok(())
+}
+
 /// Copy the checkout's uncommitted state (tracked edits and untracked files) into a fresh worktree
 /// and commit it there. No-op when the checkout is clean.
 fn seed_working_copy(workdir: &Path, wt: &Path) -> Result<(), String> {
@@ -691,17 +727,16 @@ fn seed_working_copy(workdir: &Path, wt: &Path) -> Result<(), String> {
         }
     }
     for rel in &untracked {
-        let src = workdir.join(rel);
-        let dst = wt.join(rel);
-        if let Some(p) = dst.parent() {
-            std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
-        }
-        std::fs::copy(&src, &dst).map_err(|e| format!("{}: {}", rel, e))?;
-        let _ = crate::spawn::tool("git")
-            .current_dir(wt)
-            .args(["add", "--"])
-            .arg(rel)
-            .output();
+        carry(workdir, wt, rel)?;
+    }
+    // Once for all of them: a process per file made a paper with hundreds of new files wait seconds.
+    let out = crate::spawn::tool("git")
+        .current_dir(wt)
+        .args(["add", "-A"])
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).to_string());
     }
     // The owner's identity when configured; a local fallback only so the seed commit can exist at all.
     let mut commit = crate::spawn::tool("git");
@@ -714,6 +749,7 @@ fn seed_working_copy(workdir: &Path, wt: &Path) -> Result<(), String> {
             "commit",
             "-q",
             "--no-verify",
+            "--allow-empty",
             "-m",
             "Working copy at run start",
         ])
