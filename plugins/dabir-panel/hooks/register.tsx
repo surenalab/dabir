@@ -82,6 +82,7 @@ export function toDiff(hunks: readonly { oldStart: number; oldLines: number; new
 
 /** Takes one edit back if its text is still there exactly once; otherwise leaves the file alone. */
 export function reverse(text: string, c: Pick<Change, 'tool' | 'oldText' | 'newText'>): string | null {
+  if (text.includes('\uFFFD')) return null // not UTF-8: writing it back would destroy the accented letters
   if (c.tool === 'Write') return text === c.newText ? c.oldText : null
   const at = text.indexOf(c.newText)
   if (c.newText === '' || at < 0 || text.indexOf(c.newText, at + 1) >= 0) return null
