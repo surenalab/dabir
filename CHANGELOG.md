@@ -4,6 +4,8 @@ Newest first. Every merged pull request adds a line under Unreleased; a release 
 
 ## Unreleased
 
+- Dabir tells you when a newer version is out. It asks GitHub for the version number each time it opens (Settings has the switch) and leaves the update to you: Dabir › Check for Updates… installs it. Until now it looked only when you chose that menu item, so earlier versions will not announce this one.
+
 - Dabir in Claude Desktop (`mcp/`, `Dabir_<version>.mcpb` on each release): ask Claude to open a paper and the Dabir panel opens beside the chat, an MCP App with the compiled PDF and every change since you last reviewed, with the changed words marked and Keep or Undo for each hunk (Claude is told when you undo), and a Source tab with the app's LaTeX editor (⌘S saves; it locks a file while Claude's changes to it wait for review, and an error's `file:line` or a change's line number jumps there). Double-click the PDF to jump to the source line, or a source line to see it marked in the PDF (SyncTeX). The paper recompiles after each edit that passes `dabir-check`; errors come with Ask Claude to fix. Claude reads and edits the paper through Dabir's tools, which stay inside the paper's folder. The panel uses the app's own design tokens, in light and dark.
 
 - The Dabir panel for Claude Code (`plugins/dabir-panel`, `claude plugin install dabir-panel@dabir`): beside the chat, whether the paper's LaTeX holds together after each edit, with a button that asks Claude to fix what it found; every change the agent made to the paper, with its diff and an Undo; and Compile, which opens the PDF in the desktop app's side panel. It opens by itself in a paper's folder, with `/dabir-panel`, or when you ask Claude for the Dabir panel.

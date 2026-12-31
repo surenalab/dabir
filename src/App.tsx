@@ -30,7 +30,7 @@ import type { CommentRange } from "./components/SourceEditor";
 import { safeColor, type Change, type ChangeRange } from "./lib/changes";
 import { proseWords } from "./lib/spell";
 import {
-  agentComplete, checkForUpdates, projectSnapshot, sessionMaterialize, checkpoint, checkpoints, checkpointRestore, checkpointUndo, gitDiscard, type Checkpoint, newPaper, compile as runCompile, compileCancel, gitClone, gitPull, gitPush, gitRemoteAdd, gitRemoteUrl, isMac, onCompileProgress, relayStart, relayStop, gitCommit, gitInit, gitStatus, importOverleaf, native, onMenu, onWindowFocus,
+  agentComplete, checkForUpdates, newerVersion, projectSnapshot, sessionMaterialize, checkpoint, checkpoints, checkpointRestore, checkpointUndo, gitDiscard, type Checkpoint, newPaper, compile as runCompile, compileCancel, gitClone, gitPull, gitPush, gitRemoteAdd, gitRemoteUrl, isMac, onCompileProgress, relayStart, relayStop, gitCommit, gitInit, gitStatus, importOverleaf, native, onMenu, onWindowFocus,
   openProject, pickFolder, pickNewPaperPath, readText, authorName, setWindowTitle, synctexForward, synctexInverse, writeText, openSample, openGuide, openFeedback, onDeepLink,
   writeBinary, wordMarkdown, pickFileToOpen, makeProject, onOpenPath, pickSavePath,
   type CompileResult, type GitStatus, type PdfPos, type Project, type Focus, paperMap, type PaperMap, gitHeadText, type WordImport } from "./lib/backend";
@@ -118,6 +118,7 @@ export default function App() {
   const [focused, setFocused] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [updateNote, setUpdateNote] = useState<string | null>(null);
   const [sheet, setSheet] = useState<"shortcuts" | "clone" | "share" | "new" | "word" | "settings" | "export" | "refs" | "setup" | null>(null);
   // A dabir://join link, clicked in Mail or a chat: the Share sheet opens on it and joins when the name is known.
   const [pendingLink, setPendingLink] = useState<string | null>(null);
@@ -1183,6 +1184,11 @@ export default function App() {
   useEffect(() => onCompileProgress((line) => setProgress(line.length > 90 ? line.slice(0, 87) + "…" : line)), []);
   useEffect(() => { if (compileState.status !== "running") setProgress(null); }, [compileState.status]);
   useEffect(() => onWindowFocus((f) => { setFocused(f); if (f) refreshGit(); }), [refreshGit]);
+  // Once per launch. It stays until dismissed, and says nothing when offline or up to date.
+  useEffect(() => {
+    if (!getSettings().updateCheck) return;
+    newerVersion().then((v) => { if (v) setUpdateNote(`Dabir ${v} is available. Dabir › Check for Updates… installs it.`); }).catch(() => {});
+  }, []);
   useEffect(() => { if (!note) return; const t = setTimeout(() => setNote(null), 6000); return () => clearTimeout(t); }, [note]);
 
   // Keyboard fallback. On the Mac the native menu owns every accelerator, so this runs only in the browser
@@ -1476,7 +1482,7 @@ export default function App() {
         onSelect={selectFile} onJump={(l, f) => (f ? jumpToFile(f, l) : jumpTo(l))} onInitGit={initGit} onCommit={commitAll} find={findPaper} onCloseFind={closeFindPaper} />
       <Document project={project} onSetup={(f) => openSetup(f ?? null)} file={file} source={source} bib={bib} paperWords={paperWordsNow} openFiles={openFiles} dirty={dirty} onCloseFile={closeFile} headText={headText} code={codeState} mode={mode} jumpLine={jumpLine} jumpStamp={jumpStamp}
         compileState={compileState} progress={progress} showLog={showLog} onToggleLog={() => setShowLog((v) => !v)} terminal={terminal} onToggleTerminal={toggleTerminal} findRequest={findRequest}
-        error={error ?? note} onDismissError={() => { setError(null); setNote(null); }} pdfTarget={pdfTarget}
+        error={error ?? note ?? updateNote} onDismissError={() => { if (error || note) { setError(null); setNote(null); } else setUpdateNote(null); }} pdfTarget={pdfTarget}
         onOpen={open} onOpenFile={() => void openFile()} onImport={importFromOverleaf} onClone={() => setSheet("clone")} onNew={openNew} onTour={startTour} onJoin={() => setSheet("share")} hostAway={hostAway} onOutline={setOutline}
         onSourceChange={onSourceChange} onSave={save} onCursorLine={onCursor} onSelectFile={selectFile} onJump={jumpTo} onPdfClick={onPdfClick}
         compileOnSave={compileOnSave} onToggleCompileOnSave={toggleCompileOnSave}
