@@ -3,7 +3,7 @@
 # without a compile. Downloads the small binary for this platform once per version, then runs it.
 # Exit 0: no errors. 1: errors (listed). 2: no main .tex found here. 3: no binary for this machine.
 set -eu
-V=0.2.5
+V=0.2.6
 case "$(uname -s)-$(uname -m)" in
   Darwin-*) T=macos ;;
   Linux-x86_64) T=linux-x86_64 ;;

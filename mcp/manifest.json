@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "dabir",
   "display_name": "Dabir for Claude",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "description": "Write your LaTeX paper with Claude: a panel beside the chat shows the PDF, the source to edit, and every change to keep or undo.",
   "long_description": "Dabir brings its paper editor's review into Claude Desktop. Ask Claude to open a paper folder and the Dabir panel appears beside the chat: the compiled PDF, a check that finds LaTeX errors in milliseconds, and every change Claude makes with Keep and Undo for each hunk. The paper recompiles by itself after each edit that holds together. Everything runs on your computer; nothing is uploaded.",
   "author": {
