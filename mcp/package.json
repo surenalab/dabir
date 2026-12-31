@@ -1,7 +1,7 @@
 {
   "name": "dabir-mcp",
   "private": true,
-  "version": "0.2.7",
+  "version": "0.2.8",
   "description": "Dabir in Claude Desktop: an MCP server whose panel shows the paper's PDF and every change to review, hunk by hunk.",
   "license": "AGPL-3.0-only",
   "type": "module",
