@@ -208,7 +208,7 @@ jobs:
       - name: dabir-check for every platform
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release download "${{ github.ref_name }}" --pattern 'dabir-check-*' --dir bin
+        run: gh release download "${{ github.ref_name }}" --pattern 'dabir-check-*' --dir bin && chmod +x bin/*
       - run: node build.mjs --mcpb
       - name: Attach to the draft release
         env:
