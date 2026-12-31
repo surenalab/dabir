@@ -6,7 +6,7 @@ Keys are given for macOS. On Windows and Linux read ⌘ as Ctrl and ⌥ as Alt.
 
 ## 1. Install and open Dabir
 
-1. Download the build for your machine from the [releases page](https://github.com/surenalab/dabir/releases), or build it yourself with `npm install && npm run tauri build` (Node 22 and Rust stable). Dabir checks for updates itself; Dabir › Check for Updates does it now. On Windows the first launch shows SmartScreen's "Windows protected your PC": choose **More info**, then **Run anyway**. The installer is not Authenticode-signed.
+1. Download the build for your machine from the [releases page](https://github.com/surenalab/dabir/releases), or build it yourself with `npm install && npm run tauri build` (Node 22 and Rust stable). Dabir looks for a newer version each time it opens and tells you (Settings has the switch); Dabir › Check for Updates… installs it. On Windows the first launch shows SmartScreen's "Windows protected your PC": choose **More info**, then **Run anyway**. The installer is not Authenticode-signed.
 2. Open Dabir. The first launch opens **Setup**, a one-page check of what this machine has, with the fix beside anything missing. Nothing is installed unless you choose it, and everything runs where you can see it:
    - **LaTeX** is built in (the Tectonic engine). Its packages download at the first compile, a minute or two; **Fetch packages** does that now so the wait never lands in the middle of writing.
    - **Typst** is only for Typst papers. **Download Typst** fetches the compiler (about 14 MB, from Typst's own release) into the app.

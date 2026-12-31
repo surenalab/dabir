@@ -20,7 +20,7 @@ Get the installer for your machine from **[surenalab.com/dabir](https://surenala
 | **Windows 11** | `Dabir_<version>_x64-setup.exe`: not code-signed yet, so SmartScreen asks once: **More info**, then **Run anyway** |
 | **Linux (x86-64)** | `.AppImage`, `.deb` or `.rpm`; tested on Ubuntu 22.04 |
 
-Dabir checks for updates itself. Setup (Help › Set Up Dabir) installs and checks what it needs, LaTeX packages and your agent CLIs included.
+Dabir tells you when a newer version is out (Settings has the switch). Setup (Help › Set Up Dabir) installs and checks what it needs, LaTeX packages and your agent CLIs included.
 
 ### In Claude Code or Codex, without the app
 
@@ -51,7 +51,7 @@ In Codex, run `codex plugin marketplace add surenalab/dabir`, then install **Dab
 - **Coauthors, live.** Share a link and coauthors edit with you in real time, with presence and comments. The paper travels peer to peer, encrypted with the key in the invitation link.
 - **History and GitHub.** Every save and every accepted change is a step you can go back to. Commit from the sidebar; clone, push and pull; see your collaborators.
 - **Memory that lives in the repo.** `.dabir/` holds the paper's brief, facts and playbooks, so every coauthor's agent starts from the same knowledge whichever vendor they use.
-- **Private by default.** Compile, Git, search and agents work offline. Nothing leaves your machine unless you send it.
+- **Private by default.** Compile, Git, search and agents work offline. Nothing leaves your machine unless you send it; the check for a newer version only asks GitHub for its number.
 
 <p>
 <img src="docs/images/split.webp" width="49%" alt="Split view: source beside the compiled PDF, with the line marked on the page">

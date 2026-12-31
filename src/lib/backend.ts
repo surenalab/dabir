@@ -180,6 +180,13 @@ export function onCompileProgress(handler: (line: string) => void): () => void {
 
 export const isMac = /Mac|iPhone|iPad/.test(navigator.platform) || /Macintosh/.test(navigator.userAgent);
 
+/** The newer version on GitHub, if there is one. Only asks; nothing is downloaded. */
+export async function newerVersion(): Promise<string | null> {
+  if (!native) return null;
+  const { check } = await import("@tauri-apps/plugin-updater");
+  return (await check())?.version ?? null;
+}
+
 /** Check GitHub releases for a newer build; download, install and relaunch when the user agrees. */
 export async function checkForUpdates(confirm: (version: string, notes: string) => Promise<boolean>): Promise<string> {
   if (!native) return "Updates are only available in the desktop app.";
