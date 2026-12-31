@@ -74,7 +74,10 @@ export function stickyScroll(style: HighlightStyle): Extension {
         this.refresh();
       }
       update(u: ViewUpdate) { if (u.docChanged || u.viewportChanged || u.geometryChanged) this.refresh(); }
-      refresh() {
+      // The layout may not be read while the editor updates (that throws, and the editor drops the plugin), so it is
+      // read in its next measure phase, which also folds the many refreshes of one scroll into one.
+      refresh() { this.view.requestMeasure({ key: this, read: () => this.pinned(), write: (p) => this.show(p) }); }
+      pinned() {
         const { view } = this;
         // Heights for lineBlockAtHeight are measured from the top of the document, below the scroller's padding.
         const top = Math.max(0, view.scrollDOM.scrollTop - view.documentPadding.top);
@@ -87,12 +90,15 @@ export function stickyScroll(style: HighlightStyle): Extension {
           // A header that is itself the line under the panel is not pinned yet.
           headers = again.filter((h) => h.number < under);
         }
+        return { headers, left: view.contentDOM.getBoundingClientRect().left - view.dom.getBoundingClientRect().left };
+      }
+      show({ headers, left }: { headers: Line[]; left: number }) {
         // Nothing to pin while the outermost header is still on screen at its own place.
         const key = headers.map((h) => h.number).join(",");
         if (key === this.shown) return;
         this.shown = key;
-        this.panel.replaceChildren(...headers.map((h) => render(view, h, style)));
-        this.panel.style.left = `${view.contentDOM.getBoundingClientRect().left - view.dom.getBoundingClientRect().left}px`;
+        this.panel.replaceChildren(...headers.map((h) => render(this.view, h, style)));
+        this.panel.style.left = `${left}px`;
         this.panel.classList.toggle("on", headers.length > 0);
       }
       destroy() { this.view.scrollDOM.removeEventListener("scroll", this.onScroll); this.panel.remove(); }

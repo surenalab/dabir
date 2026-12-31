@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { Check, Circle, LoaderCircle, TerminalSquare, TriangleAlert, X } from "lucide-react";
 import { onSetupProgress, setupInstallTypst, setupStatus, setupWarmLatex, type Provider, type SetupProgress, type SetupStatus } from "../lib/backend";
 import { availableServers, serversFor, type ServerSpec } from "../lib/lsp";
 import { setUserName, userName } from "../lib/collab";
-import { TerminalPane } from "./Terminal";
+
+const TerminalPane = lazy(() => import("./Terminal").then((m) => ({ default: m.TerminalPane })));   // xterm is 320 kB: fetched when a terminal opens
 
 /**
  * Setup: what a paper needs on this machine, checked in front of the user, with the fix beside each gap.
@@ -183,7 +184,7 @@ export function SetupSheet({ firstRun, onClose, focus }: Props) {
               <span>{shell ? <>Running <b>{shell.label}</b> in a shell in your home folder. Answer its prompts here; a sign-in opens the browser and comes back.</> : "A shell in your home folder."}</span>
               <button className="btn small" onClick={() => setShellOpen(false)}>Hide</button>
             </div>
-            <TerminalPane cwd={status.home} remote={null} onClose={() => setShellOpen(false)} focusStamp={shell?.stamp ?? 0} run={shell ? { command: shell.command, stamp: shell.stamp } : null} />
+            <Suspense fallback={null}><TerminalPane cwd={status.home} remote={null} onClose={() => setShellOpen(false)} focusStamp={shell?.stamp ?? 0} run={shell ? { command: shell.command, stamp: shell.stamp } : null} /></Suspense>
           </div>
         )}
 

@@ -199,6 +199,7 @@ export function parseBib(src: string, file?: string): Record<string, BibEntry> {
   const out: Record<string, BibEntry> = {};
   const re = /@(\w+)\s*\{\s*([^,\s]+)\s*,([\s\S]*?)\n\}/g;
   let m: RegExpExecArray | null;
+  let line = 1, counted = 0;
   const field = (body: string, name: string) => {
     const f = new RegExp(name + "\\s*=\\s*(\\{((?:[^{}]|\\{[^{}]*\\})*)\\}|\"([^\"]*)\"|(\\d+))", "i").exec(body);
     return f ? (f[2] ?? f[3] ?? f[4] ?? "").replace(/[{}]/g, "").replace(/\s+/g, " ").trim() : undefined;
@@ -214,7 +215,7 @@ export function parseBib(src: string, file?: string): Record<string, BibEntry> {
     const etAl = names.length > 2 || names.some((n) => n.toLowerCase() === "others");
     const real = names.filter((n) => n.toLowerCase() !== "others");
     const who = real.length === 0 ? key : etAl ? `${real[0]} et al.` : real.length === 1 ? real[0] : `${real[0]} and ${real[1]}`;
-    const line = src.slice(0, m.index).split("\n").length;
+    for (; counted < m.index; counted++) if (src.charCodeAt(counted) === 10) line++;
     out[key] = { key, label: year ? `${who} ${year}` : who, title: field(body, "title"), file, line };
   }
   return out;

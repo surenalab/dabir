@@ -79,7 +79,10 @@ const SKIP_ARGS: Record<string, number> = {
 };
 const MATH_ENVS = new Set(["equation", "equation*", "align", "align*", "alignat", "alignat*", "gather", "gather*", "multline", "multline*", "eqnarray", "eqnarray*", "displaymath", "math", "flalign", "flalign*", "split", "cases", "array", "matrix", "pmatrix", "bmatrix", "IEEEeqnarray", "IEEEeqnarray*"]);
 const RAW_ENVS = new Set(["verbatim", "verbatim*", "lstlisting", "minted", "tikzpicture", "algorithmic", "algorithm2e", "comment", "filecontents", "filecontents*", "Verbatim", "BVerbatim", "pgfplots", "axis", "tabular", "tabular*", "tabularx", "longtable"]);
-const isLetter = (ch: string) => /\p{L}/u.test(ch);
+const isLetter = (ch: string) => {
+  const c = ch.charCodeAt(0);   // the pattern is slow, and this runs on every character: ASCII never needs it
+  return c < 128 ? (c >= 97 && c <= 122) || (c >= 65 && c <= 90) : /\p{L}/u.test(ch);
+};
 
 export interface Word { from: number; to: number; word: string }
 

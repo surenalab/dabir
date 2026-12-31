@@ -8,7 +8,6 @@ import type { ViewMode } from "./Toolbar";
 import type { CompileState } from "../App";
 import { SourceEditor, type CommentRange, type EditorApi } from "./SourceEditor";
 import { FormatBar } from "./FormatBar";
-import { TerminalPane } from "./Terminal";
 import { FileTabs } from "./FileTabs";
 import { CodeBar, type CodeState, type LintReport } from "./CodeBar";
 import { documentSymbols } from "../lib/lsp";
@@ -30,6 +29,7 @@ import type { WordHandle, WordStats } from "./WordView";
 import { stepWordZoom, zoomLabel, type WordMode, type WordOutlineRow, type WordZoom } from "../lib/word";
 import { clampSplit, SPLIT_DEFAULT, SPLIT_MAX, SPLIT_MIN, type ShownPdf } from "../lib/pdf-layout";
 
+const TerminalPane = lazy(() => import("./Terminal").then((m) => ({ default: m.TerminalPane })));   // xterm is 320 kB: fetched when a terminal opens
 const PdfView = lazy(() => import("./PdfView").then((m) => ({ default: m.PdfView })));
 // The Word editor is the largest chunk in the app; it loads the first time a .docx is opened.
 const WordView = lazy(() => import("./WordView"));
@@ -244,7 +244,19 @@ export function Document(p: Props) {
     });
   }, [project, p.bib, macros, p.onSelectFile, p.settings.revealOnClick]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { p.onOutline(source ? (fileKind(file) === "notebook" ? notebookOutline(source) : fileKind(file) === "code" || /\.(md|markdown)$/i.test(file ?? "") ? codeOutline(file, source) : parseDocument(source).outline) : []); }, [source, file]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The outline and the word count read the whole file, so they wait for a pause in typing; another file is read at once.
+  // Prose words only: commands, math, comments and the arguments of \cite, \ref and paths do not count.
+  const [wordCount, setWordCount] = useState(0);
+  const readFile = useRef<string | null>(null);
+  useEffect(() => {
+    const read = () => {
+      setWordCount(source ? proseWords(source).length : 0);
+      p.onOutline(source ? (fileKind(file) === "notebook" ? notebookOutline(source) : fileKind(file) === "code" || /\.(md|markdown)$/i.test(file ?? "") ? codeOutline(file, source) : parseDocument(source).outline) : []);
+    };
+    if (readFile.current !== file || !source) { readFile.current = source ? file : null; read(); return; }
+    const t = window.setTimeout(read, 250);
+    return () => clearTimeout(t);
+  }, [source, file]); // eslint-disable-line react-hooks/exhaustive-deps
   // When a language server is attached, its symbols replace the regex outline once they arrive (nesting, methods,
   // names the patterns miss). Asked shortly after each edit, and again when the server first attaches.
   const serverCommand = p.code.server?.command ?? null;
@@ -256,8 +268,6 @@ export function Document(p: Props) {
     }, 700);
     return () => { alive = false; clearTimeout(t); };
   }, [source, file, project, serverCommand]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Prose words only: commands, math, comments and the arguments of \cite, \ref and paths do not count.
-  const wordCount = useMemo(() => (source ? proseWords(source).length : 0), [source]);
   // The whole paper: every manuscript file's saved count, with the open file's live count in place of its saved one.
   const openFile = file;
   const paperTotal = useMemo(() => {
@@ -299,7 +309,7 @@ export function Document(p: Props) {
             </Suspense>
           </div>
         </div>
-        {terminal.open && <TerminalPane cwd={project.root} remote={project.remote ?? null} onClose={onToggleTerminal} focusStamp={terminal.focusStamp} run={terminal.run ?? null} />}
+        {terminal.open && <Suspense fallback={null}><TerminalPane cwd={project.root} remote={project.remote ?? null} onClose={onToggleTerminal} focusStamp={terminal.focusStamp} run={terminal.run ?? null} /></Suspense>}
         {/* Page and word counts change on every scroll and keystroke, so only the mode is a live region. */}
         <footer className="status">
           <span className="state"><FileType aria-hidden /> Word document</span>
@@ -453,7 +463,7 @@ export function Document(p: Props) {
         {showPdf && <div className="scroll pdfpane">{pdf}</div>}
       </div>
 
-      {terminal.open && project && <TerminalPane cwd={project.root} remote={project.remote ?? null} onClose={onToggleTerminal} focusStamp={terminal.focusStamp} run={terminal.run ?? null} />}
+      {terminal.open && project && <Suspense fallback={null}><TerminalPane cwd={project.root} remote={project.remote ?? null} onClose={onToggleTerminal} focusStamp={terminal.focusStamp} run={terminal.run ?? null} /></Suspense>}
 
       {showLog && (
         <section className="log" aria-label="Compile log">
