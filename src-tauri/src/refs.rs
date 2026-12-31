@@ -154,6 +154,9 @@ pub struct SyncReport {
 
 /// Merge BibTeX text into the paper's references file and report what changed.
 pub fn merge_into(root: &Path, incoming: &str) -> Result<SyncReport, String> {
+    // Read, merge, write: a Zotero sync and an added reference at the same moment must not undo each other.
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE.lock().unwrap();
     if parse_entries(incoming).is_empty() {
         return Err("No BibTeX entries were found.".into());
     }

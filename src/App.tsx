@@ -234,9 +234,13 @@ export default function App() {
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
 
+  // The desktop side answers from worker threads, so an older answer can arrive after a newer one: only the answer to
+  // the last question asked is shown.
+  const asked = useRef({ git: 0, map: 0, versions: 0, open: 0 });
   const refreshGit = useCallback(async (p: Project | null = project) => {
-    if (!p) { setGit(null); return; }
-    try { setGit(await gitStatus(p.root)); } catch { setGit(null); }
+    const n = ++asked.current.git;
+    const g = p ? await gitStatus(p.root).catch(() => null) : null;
+    if (n === asked.current.git) setGit(g);
   }, [project]);
 
   // Files opened this session, as tabs above the editor.
@@ -280,7 +284,10 @@ export default function App() {
   // The paper's structure across its files (sections, labels, floats, macros): what \ref completion,
   // go-to-definition and the outline read. Rebuilt when the paper opens and after every save.
   const [map, setMap] = useState<PaperMap | null>(null);
-  const loadMap = useCallback((root: string) => { paperMap(root).then(setMap).catch(() => setMap(null)); }, []);
+  const loadMap = useCallback((root: string) => {
+    const n = ++asked.current.map;
+    paperMap(root).catch(() => null).then((m) => { if (n === asked.current.map) setMap(m); });
+  }, []);
   // Prose words per manuscript file, for the whole-paper count in the status bar; recounted when the map reloads (every save).
   const [paperWords, setPaperWords] = useState<{ root: string; words: Record<string, number> } | null>(null);
   useEffect(() => {
@@ -297,9 +304,11 @@ export default function App() {
     // Opening another paper is a file switch: the open document goes to disk first, as it does in selectFile and
     // Close Paper. selectFile at the foot of this callback flushes too, but only when the new paper has a
     // manuscript to open; a folder with none would otherwise unmount the editor over unsaved edits.
+    const n = ++asked.current.open;
     await flushRef.current();
     stopLanguageServers();
     const p = await openProject(folder, main ?? null);
+    if (n !== asked.current.open) return;   // another paper was chosen, or this one closed, while the folder was read
     setProject(p); setCompileState({ status: "idle" }); setError(null); setPdfTarget(null);
     setOpenFiles([]);
     // A file opened on its own is remembered as the file, so the next launch opens it on its own again.
@@ -320,6 +329,7 @@ export default function App() {
   // File › Close Paper: back to the welcome screen, and the paper is no longer the one reopened at launch. This is
   // the way to reach the first-run path (the tour offer) again without clearing the app's data.
   const closePaper = useCallback(async () => {
+    asked.current.open++;
     try { await flushRef.current(); } catch (e) { setError(String(e)); return; }
     if (sessionRef.current) await stopSessionRef.current();
     stopLanguageServers();
@@ -336,7 +346,7 @@ export default function App() {
   // a History step or a reference sync must not move the paper to another file under the open document.
   const reloadProject = useCallback(async () => {
     if (!project) return;
-    try { const p = await openProject(project.single && project.mainTex ? project.mainTex : project.root, project.mainTex); setProject(p); loadBib(p); loadMap(p.root); refreshGit(p); } catch (e) { setError(String(e)); }
+    try { const p = await openProject(project.single && project.mainTex ? project.mainTex : project.root, project.mainTex); if (projectRef.current?.root !== project.root) return; setProject(p); loadBib(p); loadMap(p.root); refreshGit(p); } catch (e) { setError(String(e)); }
   }, [project, loadBib, loadMap, refreshGit]);
 
   // Browser preview only: ?open=sample&view=split&inspector=1&file=code/sweep.py&demo=run&compile=1 opens the sample in a given state,
@@ -1301,7 +1311,10 @@ export default function App() {
   useEffect(() => { saveRef.current = save; }, [save]);
 
   // Snapshots: every five minutes while something is uncommitted, so the paper has a version history without commits.
-  const refreshVersions = useCallback((root: string) => { checkpoints(root).then(setVersions).catch(() => setVersions([])); }, []);
+  const refreshVersions = useCallback((root: string) => {
+    const n = ++asked.current.versions;
+    checkpoints(root).catch(() => []).then((v) => { if (n === asked.current.versions) setVersions(v); });
+  }, []);
   versionsRef.current = refreshVersions;
   useEffect(() => { if (project) refreshVersions(project.root); else setVersions([]); }, [project, refreshVersions]);
   // Put the open buffer on disk if it is dirty, and drop any pending autosave, so runs and Accept see what the author sees.
@@ -1387,9 +1400,10 @@ export default function App() {
     if (project && relFile) { const abs = `${project.root}/${relFile}`; if (abs !== file) await selectFile(abs); }
     setMode("source"); setJumpLine(line); setJumpStamp(Date.now());
   }, [project, file, selectFile]);
-  // What completions, go-to-definition and the outline read: the paper's symbols with the open buffer's labels live.
-  const symbols = useMemo(() => paperSymbols(map, rel(file), source), [map, rel, file, source]);
-  const assist = useMemo<AssistSources>(() => ({ bib: () => bib, symbols: () => symbols, files: () => files, currentFile: () => rel(file), goTo: jumpToFile, main: () => map?.main ?? rel(project?.mainTex ?? null), root: () => project?.root ?? null }), [bib, symbols, files, rel, file, jumpToFile, map, project]);
+  // What completions and go-to-definition read: the paper's symbols with the open buffer's labels live, gathered
+  // when one of them asks rather than on every keystroke.
+  const symbols = useMemo(() => { let s: ReturnType<typeof paperSymbols> | undefined; return () => (s ??= paperSymbols(map, rel(file), source)); }, [map, rel, file, source]);
+  const assist = useMemo<AssistSources>(() => ({ bib: () => bib, symbols, files: () => files, currentFile: () => rel(file), goTo: jumpToFile, main: () => map?.main ?? rel(project?.mainTex ?? null), root: () => project?.root ?? null }), [bib, symbols, files, rel, file, jumpToFile, map, project]);
   const fixWithAgent = useCallback((prompt: string) => { if (!inspectorOpen) toggleInspector(); setPrefill({ text: prompt, stamp: Date.now() }); }, [inspectorOpen, toggleInspector]);
   // Hand the bibliography to the agent under the check-references skill: online lookups, fields fixed
   // from the record, doubtful entries reported rather than rewritten.

@@ -3,32 +3,7 @@
 
 import { StateEffect, StateField, RangeSet, type Extension } from "@codemirror/state";
 import { gutter, GutterMarker, EditorView } from "@codemirror/view";
-import { diffLines } from "diff";
-
-export type ChangeKind = "added" | "changed" | "removed";
-export interface LineChange { line: number; kind: ChangeKind }
-
-/** Where `now` differs from `head`, per line of `now`. A removal is marked on the line that follows it. */
-export function lineChanges(head: string, now: string): LineChange[] {
-  const out: LineChange[] = [];
-  let line = 1;
-  let pendingRemoved = 0;
-  for (const part of diffLines(head, now)) {
-    const n = part.count ?? part.value.split("\n").length - (part.value.endsWith("\n") ? 1 : 0);
-    if (part.removed) { pendingRemoved += n; continue; }
-    if (part.added) {
-      const changed = Math.min(pendingRemoved, n);
-      for (let i = 0; i < n; i++) out.push({ line: line + i, kind: i < changed ? "changed" : "added" });
-      pendingRemoved = 0;
-      line += n;
-      continue;
-    }
-    if (pendingRemoved) { out.push({ line, kind: "removed" }); pendingRemoved = 0; }
-    line += n;
-  }
-  if (pendingRemoved) out.push({ line: Math.max(1, line - 1), kind: "removed" });
-  return out;
-}
+import { lineChanges, type ChangeKind } from "./line-changes";
 
 class ChangeMarker extends GutterMarker {
   constructor(readonly kind: ChangeKind) { super(); }
@@ -56,7 +31,7 @@ const gitField = StateField.define<GitState>({
     let head = v.head;
     let reset = false;
     for (const e of tr.effects) if (e.is(setHeadText)) { head = e.value; reset = true; }
-    if (!reset && !tr.docChanged) return v;
+    if (!tr.docChanged && (!reset || head === v.head)) return v;
     if (!reset && head == null) return v;
     return { head, marks: compute(head, tr.state.doc) };
   },

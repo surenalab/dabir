@@ -8,6 +8,10 @@ Newest first. Every merged pull request adds a line under Unreleased; a release 
 
 - Fixed: an agent run stopped with "the source path is neither a regular file nor a symlink to a regular file" in a paper whose files were not committed yet. Set Up Memory links each skill folder into `.agents/skills` and `.claude/skills`, and copying the paper for the run took those links for files. A Git repository inside the paper's folder stopped the run the same way. A follow-up request also dropped such links from the agent's copy.
 - Agent runs start sooner in a paper with many new files: Dabir asks Git once instead of once per file (400 new files: 0.5 s, from 7.5 s).
+- The window stays live while Dabir works. Compiling, pushing and committing, searching, opening a paper, exporting, rerunning an experiment and syncing with Zotero ran on the window's own thread and held it until they finished (every compile, and the first one for as long as LaTeX packages took to download); they now run beside it, so you can keep typing and Stop works. Accept, undo, restore, discard and Overleaf's pull still hold it on purpose: they rewrite the file you have open.
+- Typing does half the work per key in a 3,000-line paper: the word count and the outline wait for a pause, labels are gathered when a completion asks for them, and the change marks beside the lines take 4 ms instead of 500 in a paper with 1,500 changed lines.
+- Dabir starts faster: the terminal's code is read when a terminal opens, a third of the first script. A bibliography of 1,500 entries is read in 4 ms, from 138.
+- Fixed: the headings pinned at the top of a code file stopped with an error when the file opened.
 
 ## 0.2.6
 

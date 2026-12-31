@@ -11,7 +11,7 @@ const dist = join(dirname(dirname(fileURLToPath(import.meta.url))), "dist");
 const assets = join(dist, "assets");
 const skip = !existsSync(join(dist, "index.html")) && "no dist/: run npx vite build first";
 
-test("the entry does not download pdf.js before the PDF view is opened", { skip }, () => {
+test("the entry downloads neither pdf.js nor xterm before a PDF or a terminal is opened", { skip }, () => {
   const html = readFileSync(join(dist, "index.html"), "utf8");
   const entry = html.match(/<script type="module"[^>]*src="\/assets\/([^"]+)"/)?.[1];
   assert.ok(entry, "no entry script in dist/index.html");
@@ -20,6 +20,8 @@ test("the entry does not download pdf.js before the PDF view is opened", { skip 
   const statics = (file) => [...readFileSync(join(assets, file), "utf8").matchAll(/(?:^|[;\s}])(?:import|export)[^;]*?from\s*"\.\/([^"]+)"/g)].map((m) => m[1]);
   const eager = new Set([entry]);
   for (const file of eager) for (const dep of statics(file)) eager.add(dep);
+
+  assert.ok(![...eager].some((f) => readFileSync(join(assets, f), "utf8").includes("xterm-helper-textarea")), "xterm is in the entry's static graph");
 
   const isPdfjs = (file) => readFileSync(join(assets, file), "utf8").includes("PDFDocumentLoadingTask");
   const eagerPdfjs = [...eager].filter(isPdfjs);

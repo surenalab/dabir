@@ -27,6 +27,7 @@ mod word;
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use tauri::menu::{
     AboutMetadata, MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder,
 };
@@ -335,8 +336,17 @@ pub struct Snapshot {
     pub total: u64,
 }
 
+// A plain `#[tauri::command]` runs on the main thread and holds the window until it returns, so what reads a folder,
+// runs a program or waits for a network is `(async)`: Tauri then runs it on a worker thread. The plain ones left are
+// quick, must keep their order (terminal and language-server input), or rewrite files the editor may have open (Accept,
+// undo, restore, discard, pull): there the held window keeps the author from typing over what is about to change.
+
+/// Held while the paper's repository is written, and while a file is saved: on worker threads a step could otherwise
+/// meet a commit on Git's index lock, or record a file that is half written.
+static REPO: Mutex<()> = Mutex::new(());
+
 /// Every file of the project small enough to travel, with the paths a joiner needs to rebuild it.
-#[tauri::command]
+#[tauri::command(async)]
 fn project_snapshot(root: String) -> Result<Snapshot, String> {
     let root = PathBuf::from(&root);
     let mut files = vec![];
@@ -357,7 +367,7 @@ fn sessions_dir() -> Result<PathBuf, String> {
 
 /// Write a snapshot into ~/Dabir Sessions/<name> and return that folder. Existing files are overwritten;
 /// files the host no longer has are left alone (they may be the joiner's own).
-#[tauri::command]
+#[tauri::command(async)]
 fn session_materialize(name: String, files: Vec<SnapFile>) -> Result<String, String> {
     let safe: String = name
         .chars()
@@ -393,7 +403,7 @@ fn session_materialize(name: String, files: Vec<SnapFile>) -> Result<String, Str
 
 /// Open a folder as a paper. `main` is the manuscript the author chose (a Word document opened on its own);
 /// it must be a file inside the folder, otherwise the folder's own manuscript is used.
-#[tauri::command]
+#[tauri::command(async)]
 fn open_project(path: String, main: Option<String>) -> Result<Project, String> {
     let root = PathBuf::from(&path);
     if root.is_file() {
@@ -493,7 +503,7 @@ fn insert_entry(tree: &mut Vec<Entry>, root: &Path, rel: &Path) {
 /// File › Make Paper a Project: the file opened on its own and what it reads, copied into a new folder
 /// `parent/name` and set up as New Paper sets one up (Git, a first commit, the memory scaffold). The
 /// original is left where it was. Returns the new folder.
-#[tauri::command]
+#[tauri::command(async)]
 fn make_project(main: String, parent: String, name: String) -> Result<String, String> {
     let dest = PathBuf::from(&parent).join(paper_folder_name(&name)?);
     single::copy_into(Path::new(&main), &dest)?;
@@ -560,6 +570,7 @@ fn write_text(path: String, contents: String) -> Result<(), String> {
     {
         fs::create_dir_all(dir).map_err(|e| format!("Could not save {}: {}", path, e))?;
     }
+    let _one = REPO.lock().unwrap();
     fs::write(&path, contents).map_err(|e| format!("Could not save {}: {}", path, e))
 }
 
@@ -625,7 +636,7 @@ fn author_name(root: String) -> Option<String> {
 
 /// Unpack an Overleaf project zip (File › Download › Source) into a new folder
 /// next to the zip, or into `dest` when given. Returns the folder path.
-#[tauri::command]
+#[tauri::command(async)]
 fn import_overleaf_zip(zip_path: String, dest: Option<String>) -> Result<String, String> {
     let zip_path = PathBuf::from(&zip_path);
     let file = fs::File::open(&zip_path)
@@ -905,8 +916,10 @@ fn compile_cancel() -> bool {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn compile(app: AppHandle, main_tex: String) -> Result<CompileResult, String> {
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap();
     let main = PathBuf::from(&main_tex);
     if word::is_docx(&main) {
         return Err("A Word document has nothing to compile: it is already laid out as pages. Export › PDF prints it.".into());
@@ -1120,7 +1133,7 @@ fn sample_copy(from: &Path, dest: &Path) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn open_sample(app: AppHandle, parent: Option<String>) -> Result<String, String> {
     let src = sample_dir(&app).ok_or("The sample paper is missing from this build")?;
     let parent = match parent {
@@ -1201,7 +1214,7 @@ struct ExportTools {
     pandoc: Option<String>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn export_tools() -> ExportTools {
     ExportTools {
         pandoc: export::pandoc_version(),
@@ -1209,7 +1222,7 @@ fn export_tools() -> ExportTools {
 }
 
 /// `kind`: pdf · arxiv · source · docx · html · md. `dest` is the file the user chose.
-#[tauri::command]
+#[tauri::command(async)]
 fn export_paper(
     root: String,
     main: String,
@@ -1228,7 +1241,7 @@ fn export_paper(
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn templates_list(app: AppHandle) -> Result<templates::Listing, String> {
     let dir = templates_dir(&app).ok_or("Templates are missing from this build")?;
     templates::list(&dir, &templates_cache(&app))
@@ -1243,7 +1256,7 @@ struct TemplateProgress {
 
 /// Create a paper from a template: copy the kit (fetching an official one on first use),
 /// initialise Git, and draft the memory scaffold. Progress goes out as `template-progress`.
-#[tauri::command]
+#[tauri::command(async)]
 fn new_paper(
     app: AppHandle,
     parent: String,
@@ -1331,7 +1344,7 @@ async fn import_word(docx: String, parent: String, name: String) -> Result<impor
     .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn bib_import_file(root: String, path: String) -> Result<String, String> {
     let text = fs::read_to_string(&path).map_err(|e| e.to_string())?;
     let r = refs::merge_into(Path::new(&root), &text)?;
@@ -1349,13 +1362,13 @@ fn bib_import_file(root: String, path: String) -> Result<String, String> {
 }
 
 /// Is Zotero running here, does it have Better BibTeX, and which collections are there.
-#[tauri::command]
+#[tauri::command(async)]
 fn zotero_status() -> refs::ZoteroStatus {
     refs::zotero_status(refs::ZOTERO)
 }
 
 /// Pull a collection (or the whole library) from Zotero and merge it into the paper's .bib.
-#[tauri::command]
+#[tauri::command(async)]
 fn zotero_sync(
     root: String,
     collection: Option<String>,
@@ -1373,7 +1386,7 @@ fn zotero_sync(
 }
 
 /// One-shot import of the whole library, kept for the Share sheet.
-#[tauri::command]
+#[tauri::command(async)]
 fn zotero_import(root: String) -> Result<String, String> {
     let r = zotero_sync(root, None, false)?;
     Ok(format!(
@@ -1385,21 +1398,21 @@ fn zotero_import(root: String) -> Result<String, String> {
 }
 
 /// Add one reference by DOI or arXiv id.
-#[tauri::command]
+#[tauri::command(async)]
 fn refs_add(root: String, id: String) -> Result<refs::SyncReport, String> {
     let text = refs::fetch_reference(&id)?;
     refs::merge_into(Path::new(&root), &text)
 }
 
 /// Merge a linked .bib another manager maintains, when it changed since `since` (ms).
-#[tauri::command]
+#[tauri::command(async)]
 fn refs_linked_sync(root: String, path: String, since: u64) -> Result<refs::LinkedSync, String> {
     refs::linked_sync(Path::new(&root), Path::new(&path), since)
 }
 
 // ---------------------------------------------------------------- synctex
 
-#[tauri::command]
+#[tauri::command(async)]
 fn synctex_forward(
     main_tex: String,
     file: String,
@@ -1409,7 +1422,7 @@ fn synctex_forward(
     Ok(st.forward(Path::new(&file), line))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn synctex_inverse(
     main_tex: String,
     page: u32,
@@ -1429,7 +1442,7 @@ fn loose(root: &str) -> bool {
 }
 const LOOSE_NO_GIT: &str = "This file is open on its own. Make it a project first (File › Make Paper a Project…) for history, commits and agents.";
 
-#[tauri::command]
+#[tauri::command(async)]
 fn git_status(root: String) -> Result<git::GitStatus, String> {
     if loose(&root) {
         return Ok(git::GitStatus {
@@ -1443,31 +1456,34 @@ fn git_status(root: String) -> Result<git::GitStatus, String> {
     git::status(Path::new(&root))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn git_init(root: String) -> Result<(), String> {
+    let _one = REPO.lock().unwrap();
     if loose(&root) {
         return Err(LOOSE_NO_GIT.into());
     }
     git::ensure_repo(Path::new(&root)).map(|_| ())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn git_commit(root: String, message: String, paths: Option<Vec<String>>) -> Result<String, String> {
+    let _one = REPO.lock().unwrap();
     if loose(&root) {
         return Err(LOOSE_NO_GIT.into());
     }
     git::commit(Path::new(&root), &message, paths)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn git_clone(url: String, dest: String) -> Result<String, String> {
     git::clone(&url, Path::new(&dest))
 }
 
 // ---------------------------------------------------------------- remotes and live relay
 
-#[tauri::command]
+#[tauri::command(async)]
 fn git_remote_add(root: String, name: String, url: String) -> Result<(), String> {
+    let _one = REPO.lock().unwrap();
     git::remote_add(Path::new(&root), &name, &url)
 }
 #[tauri::command]
@@ -1476,6 +1492,7 @@ fn git_remote_url(root: String, name: String) -> Option<String> {
 }
 #[tauri::command]
 fn git_pull(root: String, remote: String) -> Result<String, String> {
+    let _one = REPO.lock().unwrap();
     git::pull(Path::new(&root), &remote)
 }
 #[tauri::command]
@@ -1512,7 +1529,7 @@ async fn github_remove(
         .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn git_push(root: String, remote: String) -> Result<String, String> {
     git::push(Path::new(&root), &remote)
 }
@@ -1536,7 +1553,7 @@ fn lan_ip() -> Option<String> {
 }
 
 /// Start the built-in relay on this machine. Returns the local and LAN addresses.
-#[tauri::command]
+#[tauri::command(async)]
 fn relay_start(port: u16) -> Result<RelayInfo, String> {
     relay::start(port)?;
     Ok(RelayInfo {
@@ -1562,7 +1579,7 @@ async fn agent_signed_in(provider: String) -> Option<bool> {
         .flatten()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn agent_providers() -> Vec<agents::Provider> {
     agents::detect()
 }
@@ -1793,14 +1810,14 @@ fn collect_text_files(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn search_paper(root: String, query: String) -> Vec<SearchHit> {
     search_files(Path::new(&root), &query)
 }
 
 // ---- language servers for code files
 
-#[tauri::command]
+#[tauri::command(async)]
 fn lsp_available(candidates: Vec<String>) -> Vec<String> {
     lsp::available(&candidates)
 }
@@ -1828,7 +1845,7 @@ async fn run_filter(
 }
 
 /// The file as HEAD has it, for the change gutter; null when new, binary or not in a repository.
-#[tauri::command]
+#[tauri::command(async)]
 fn git_head_text(root: String, path: String) -> Result<Option<String>, String> {
     git::head_text(Path::new(&root), &path)
 }
@@ -1866,7 +1883,7 @@ fn lsp_stop(servers: tauri::State<lsp::Shared>, id: u32) {
 
 /// The paper's structure for the editor: sections, labels, floats, macros and bibliographies with
 /// their file and line, following \input from the main file.
-#[tauri::command]
+#[tauri::command(async)]
 fn paper_map(root: String) -> Result<paper::PaperMap, String> {
     let root = PathBuf::from(&root);
     let main = find_main_tex(&root).ok_or("no main file")?;
@@ -2611,7 +2628,7 @@ fn agent_preamble(
     format!("{stable}{}{out}", agents::PREAMBLE_SPLIT)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn context_pack(root: String, query: String) -> String {
     memory::context_pack(Path::new(&root), &query, 2200)
 }
@@ -2621,7 +2638,7 @@ fn agent_cancel(run_id: String) -> bool {
     agents::cancel(&run_id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn agent_diff(root: String, run_id: String) -> Result<git::WorktreeDiff, String> {
     git::worktree_diff(Path::new(&root), &run_id)
 }
@@ -2636,6 +2653,7 @@ fn agent_accept(
     prompt: Option<String>,
     reply: Option<String>,
 ) -> Result<String, String> {
+    let _one = REPO.lock().unwrap();
     let root_p = Path::new(&root);
     let files: Vec<String> = match &picks {
         Some(ps) => ps.iter().map(|p| p.path.clone()).collect(),
@@ -2654,7 +2672,7 @@ fn agent_accept(
     git::worktree_accept(root_p, &run_id, &message, picks)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn agent_reject(
     root: String,
     run_id: String,
@@ -2662,6 +2680,7 @@ fn agent_reject(
     prompt: Option<String>,
     reply: Option<String>,
 ) -> Result<(), String> {
+    let _one = REPO.lock().unwrap();
     let root_p = Path::new(&root);
     if let Some(p) = prompt.as_deref().filter(|p| !p.is_empty()) {
         let files: Vec<String> = git::worktree_diff(root_p, &run_id)
@@ -2689,6 +2708,7 @@ fn agent_apply(
     provider: Option<String>,
     reply: Option<String>,
 ) -> Result<Vec<String>, String> {
+    let _one = REPO.lock().unwrap();
     let root_p = PathBuf::from(&root);
     let applied = git::worktree_apply(&root_p, &run_id, picks)?;
     let label = prompt.as_deref().unwrap_or("agent change");
@@ -2713,12 +2733,13 @@ fn agent_apply(
     Ok(applied)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn checkpoint(
     root: String,
     message: String,
     coalesce: Option<bool>,
 ) -> Result<Option<String>, String> {
+    let _one = REPO.lock().unwrap();
     if loose(&root) {
         return Ok(None);
     }
@@ -2734,13 +2755,15 @@ async fn checkpoint_patch(root: String, id: String) -> Result<String, String> {
 }
 #[tauri::command]
 fn checkpoint_undo(root: String, id: String) -> Result<(), String> {
+    let _one = REPO.lock().unwrap();
     git::checkpoint_undo(Path::new(&root), &id)
 }
 #[tauri::command]
 fn git_discard(root: String, path: String) -> Result<(), String> {
+    let _one = REPO.lock().unwrap();
     git::discard(Path::new(&root), &path)
 }
-#[tauri::command]
+#[tauri::command(async)]
 fn checkpoints(root: String) -> Result<Vec<git::Checkpoint>, String> {
     if loose(&root) {
         return Ok(vec![]);
@@ -2749,30 +2772,32 @@ fn checkpoints(root: String) -> Result<Vec<git::Checkpoint>, String> {
 }
 #[tauri::command]
 fn checkpoint_restore(root: String, id: String) -> Result<(), String> {
+    let _one = REPO.lock().unwrap();
     if loose(&root) {
         return Err(LOOSE_NO_GIT.into());
     }
     git::checkpoint_restore(Path::new(&root), &id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn agent_pull_request(root: String, run_id: String, message: String) -> Result<String, String> {
     git::worktree_pull_request(Path::new(&root), &run_id, &message)
 }
 
 // ---------------------------------------------------------------- memory
 
-#[tauri::command]
+#[tauri::command(async)]
 fn memory_read(root: String) -> Result<memory::Memory, String> {
     memory::read(Path::new(&root))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn memory_setup(root: String, main_tex: Option<String>) -> Result<Vec<String>, String> {
+    let _one = REPO.lock().unwrap();
     memory::setup(Path::new(&root), main_tex.as_deref().map(Path::new))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn provenance_rerun(root: String, artefact: String) -> Result<memory::RunOutput, String> {
     memory::rerun(Path::new(&root), &artefact)
 }
@@ -4991,6 +5016,43 @@ mod tests {
             .contains("1.8 dB PSNR margin"));
         assert!(!wt.exists());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// These commands run on worker threads, so a save, a step in History and a commit can meet.
+    #[test]
+    fn saves_steps_and_commits_at_the_same_moment_all_succeed() {
+        let dir = std::env::temp_dir().join(format!("dabir-meet-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let root = dir.to_string_lossy().to_string();
+        let text = "A sentence of the paper.\n".repeat(4000);
+        write_text(format!("{root}/main.tex"), text.clone()).unwrap();
+        init_repo(&dir);
+        std::thread::scope(|s| {
+            for t in 0..4 {
+                let (root, text) = (root.clone(), text.clone());
+                s.spawn(move || {
+                    for i in 0..12 {
+                        write_text(format!("{root}/main.tex"), format!("{text}{t} {i}\n")).unwrap();
+                        checkpoint(root.clone(), format!("You edited {t} {i}"), None).unwrap();
+                        write_text(format!("{root}/{t}.tex"), format!("{i}\n")).unwrap();
+                        git_commit(root.clone(), format!("{t} {i}"), None).unwrap();
+                    }
+                });
+            }
+        });
+        // No step recorded a file that was half written.
+        let repo = git2::Repository::open(&dir).unwrap();
+        for step in checkpoints(root.clone()).unwrap() {
+            let tree = repo
+                .revparse_single(&step.id)
+                .unwrap()
+                .peel_to_tree()
+                .unwrap();
+            let blob = tree.get_name("main.tex").unwrap().to_object(&repo).unwrap();
+            assert!(blob.as_blob().unwrap().size() > text.len(), "{}", step.id);
+        }
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     /// Twenty-task agent benchmark. Reuses the live worktree pipeline.
