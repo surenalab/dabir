@@ -1,6 +1,6 @@
 // Drives the built server (dist/server.mjs) over stdio, as Claude Desktop does.
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
@@ -13,7 +13,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const checkBin = path.join(here, '../../src-tauri/check-cli/target/release/dabir-check')
 const hasCheck = existsSync(checkBin)
-const tmp = mkdtempSync(path.join(os.tmpdir(), 'dabir-mcp-'))
+const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'dabir-mcp-')))
 const paper = path.join(tmp, 'paper')
 // The test client says it draws MCP App panels, as Claude Desktop does; `plain` does not, as Claude Code.
 const client = new Client({ name: 'test', version: '1' }, { capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } } })
@@ -130,6 +130,9 @@ test('double-click: a source line to its place in the PDF, and a place back to t
   assert.deepEqual([at.page, at.y], [1, 300])
   const back = (await call('sync_to_source', { page: 1, x: 80, y: 301 })).structuredContent
   assert.deepEqual([back.file, back.line], ['main.tex', 17])
+  // Opened through a link, as a synced folder often is.
+  symlinkSync(paper, path.join(tmp, 'link'), 'junction')
+  assert.equal((await call('sync_to_source', { folder: path.join(tmp, 'link'), page: 1, x: 80, y: 301 })).structuredContent.line, 17)
 })
 
 test('a paper that is not UTF-8 is shown but never written, so its accents survive', async () => {

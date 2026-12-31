@@ -165,7 +165,9 @@ function lineNodes(h: Hunk) {
   })
 }
 
+let flashing = false
 function drawFoot(s: State) {
+  if (flashing) return
   const foot = $('foot')
   if (s.isCompiling) foot.replaceChildren(el('span', { class: 'spin' }), 'Compiling…')
   else if (s.build?.isOk) foot.replaceChildren(`Compiled ${new Date(s.build.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${pageCount ? ` · ${pageCount} ${pageCount === 1 ? 'page' : 'pages'}` : ''}`)
@@ -376,9 +378,9 @@ async function showInPdf(line: number) {
 
 /** A short message in the foot, for a jump that found nothing. */
 function flash(text: string) {
-  const foot = $('foot')
-  foot.replaceChildren(text)
-  setTimeout(() => state && drawFoot(state), 3000)
+  flashing = true
+  $('foot').replaceChildren(text)
+  setTimeout(() => { flashing = false; if (state) drawFoot(state) }, 3000)
 }
 
 let resizeTimer: ReturnType<typeof setTimeout> | undefined

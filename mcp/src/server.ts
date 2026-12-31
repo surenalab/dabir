@@ -2,7 +2,7 @@
 // (view.html, an MCP App) shows the PDF and every change since the author last reviewed.
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, existsSync } from 'node:fs'
+import { chmodSync, existsSync, realpathSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -29,12 +29,14 @@ const text = (s: string, isError = false): CallToolResult => ({ content: [{ type
 
 // ---- The paper on disk ----
 
+// Real paths throughout: Tectonic writes them into SyncTeX, so a paper opened through a link would match nothing.
+const HOME = existsSync(os.homedir()) ? realpathSync(os.homedir()) : os.homedir()
+
 async function folderOf(folder: string) {
-  const dir = path.resolve(folder.replace(/^~(?=$|\/)/, os.homedir()))
-  const st = await fs.stat(dir).catch(() => null)
-  if (!st?.isDirectory()) throw new Error(`${folder} is not a folder on this computer.`)
+  const dir = await fs.realpath(path.resolve(folder.replace(/^~(?=$|\/)/, HOME))).catch(() => null)
+  if (!dir || !(await fs.stat(dir)).isDirectory()) throw new Error(`${folder} is not a folder on this computer.`)
   // A paper is a folder of its own; the home folder or a disk would open every text file under it.
-  if (dir === os.homedir() || dir === path.parse(dir).root) throw new Error(`${dir} is not a paper's folder. Name the folder that holds the .tex files.`)
+  if (dir === HOME || dir === path.parse(dir).root) throw new Error(`${dir} is not a paper's folder. Name the folder that holds the .tex files.`)
   return dir
 }
 
@@ -213,7 +215,7 @@ async function state(dir: string) {
   const pdf = main ? await fs.stat(path.join(dir, pdfOf(main))).catch(() => null) : null
   return {
     folder: dir,
-    where: dir.startsWith(os.homedir()) ? `~${dir.slice(os.homedir().length)}` : dir,
+    where: dir.startsWith(HOME + path.sep) ? `~${dir.slice(HOME.length)}` : dir,
     main,
     files,
     mtimes,
