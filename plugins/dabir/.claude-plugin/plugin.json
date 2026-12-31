@@ -9,6 +9,12 @@
   "license": "AGPL-3.0-only",
   "keywords": ["latex", "paper", "academic-writing", "bibliography", "citations"],
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}\"/scripts/after-edit --before" }]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Edit|Write|MultiEdit",
