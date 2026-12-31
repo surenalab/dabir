@@ -3742,6 +3742,95 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    /// Set Up Memory links each skill folder into `.agents/skills` and `.claude/skills`. In a paper whose files are
+    /// not committed yet, those links reach the run's worktree as links, and a follow-up neither fails nor drops them.
+    #[test]
+    #[cfg(unix)]
+    fn uncommitted_links_and_nested_repositories_do_not_stop_a_run() {
+        let dir = std::env::temp_dir().join(format!("dabir-links-{}", uuid::Uuid::new_v4()));
+        let shared = std::env::temp_dir().join(format!("dabir-shared-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::create_dir_all(&shared).unwrap();
+        fs::write(shared.join("logo.txt"), "logo\n").unwrap();
+        init_repo(&dir);
+        git::commit(&dir, "no files yet", None).ok();
+        if git2::Repository::open(&dir).unwrap().head().is_err() {
+            fs::write(dir.join(".keep"), "").unwrap();
+            git::commit(&dir, "first", None).unwrap();
+        }
+        fs::write(dir.join("main.tex"), "\\documentclass{article}\nbody\n").unwrap();
+        memory::setup(&dir, Some(&dir.join("main.tex"))).unwrap();
+        // A folder outside the repository by a relative path, a link to nothing, and someone's clone beside the paper.
+        let outside = Path::new("..").join(shared.file_name().unwrap());
+        std::os::unix::fs::symlink(&outside, dir.join("shared")).unwrap();
+        std::os::unix::fs::symlink("nowhere", dir.join("dangling")).unwrap();
+        fs::create_dir_all(dir.join("their-code")).unwrap();
+        fs::write(dir.join("their-code/run.py"), "pass\n").unwrap();
+        init_repo(&dir.join("their-code"));
+        git::commit(&dir.join("their-code"), "theirs", None).unwrap();
+
+        // On its own, a clone leaves nothing to record; the run still starts.
+        let alone = std::env::temp_dir().join(format!("dabir-alone-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(alone.join("clone")).unwrap();
+        fs::write(alone.join("main.tex"), "x\n").unwrap();
+        init_repo(&alone);
+        git::commit(&alone, "init", None).unwrap();
+        fs::write(alone.join("clone/a.py"), "pass\n").unwrap();
+        init_repo(&alone.join("clone"));
+        git::commit(&alone.join("clone"), "theirs", None).unwrap();
+        git::worktree_add(&alone, "a1").unwrap();
+        let _ = fs::remove_dir_all(&alone);
+
+        let wt = git::worktree_add(&dir, "l1").unwrap();
+        let link = wt.join(".agents/skills/dabir-address-reviewer");
+        assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+        assert!(
+            link.join("SKILL.md").exists(),
+            "the link resolves inside the worktree"
+        );
+        assert_eq!(
+            fs::read_to_string(wt.join("shared/logo.txt")).unwrap(),
+            "logo\n"
+        );
+        assert!(wt.join("main.tex").exists());
+        assert!(
+            git::worktree_diff(&dir, "l1").unwrap().changes.is_empty(),
+            "nothing of the author's shows as the agent's"
+        );
+
+        fs::write(dir.join("main.tex"), "\\documentclass{article}\nmore\n").unwrap();
+        assert_eq!(
+            git::sync_working_copy(&dir, "l1").unwrap(),
+            vec!["main.tex".to_string()]
+        );
+        assert!(
+            link.join("SKILL.md").exists(),
+            "a follow-up keeps the links"
+        );
+        let _ = git::worktree_remove(&dir, "l1");
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&shared);
+    }
+
+    /// A run starts quickly in a paper with many uncommitted files: Git is asked once, not once per file.
+    #[test]
+    #[ignore = "a measurement; run with --ignored --nocapture"]
+    fn measure_starting_a_run_with_many_new_files() {
+        let dir = std::env::temp_dir().join(format!("dabir-many-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(dir.join("data")).unwrap();
+        fs::write(dir.join("main.tex"), "\\documentclass{article}\n").unwrap();
+        init_repo(&dir);
+        git::commit(&dir, "init", None).unwrap();
+        for i in 0..400 {
+            fs::write(dir.join(format!("data/r{i}.csv")), format!("{i}\n")).unwrap();
+        }
+        let t = std::time::Instant::now();
+        git::worktree_add(&dir, "m1").unwrap();
+        println!("400 new files: {} ms", t.elapsed().as_millis());
+        let _ = git::worktree_remove(&dir, "m1");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn find_in_paper_is_smart_case_and_spans_files() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/anchor-journal");
