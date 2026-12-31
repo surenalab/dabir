@@ -39,6 +39,7 @@ jobs:
               - 'vite.config.*'
               - 'eslint.config.*'
               - 'scripts/**'
+              - 'plugins/dabir/**'
               - 'relay/**'
               - '.github/workflows/ci.yml'
             rust:

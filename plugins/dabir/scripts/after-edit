@@ -1,22 +1,45 @@
 #!/bin/sh
-# Claude Code PostToolUse hook: after an edit to a .tex file, run dabir-check on the paper that file belongs
-# to and hand any errors back to the agent (exit 2), so a broken brace or label is fixed in the same turn.
-# Silent when the check passes, when the file is not LaTeX, and when no paper or binary is found.
-f=$(sed -n 's/.*"file_path" *: *"\([^"]*\)".*/\1/p' | head -1)
+# Claude Code hooks around an edit to a .tex file: run dabir-check on the paper that file belongs to and hand
+# back (exit 2) any errors, and any warnings the edit caused (a reference with no label, a citation key with no
+# entry), so they are fixed in the same turn. `after-edit --before` runs first and notes the warnings already there.
+# Silent when there is nothing new, when the file is not LaTeX, and when no paper or binary is found.
+in=$(cat)
+field() { printf '%s\n' "$in" | sed -n 's/.*"'"$1"'" *: *"\([^"]*\)".*/\1/p' | head -1; }
+f=$(field file_path)
 case "$f" in *.tex) ;; *) exit 0 ;; esac
 check="$(dirname "$0")/../skills/dabir/scripts/dabir-check"
+seen="${TMPDIR:-/tmp}/dabir-check-$(field tool_use_id | tr -cd 'A-Za-z0-9_-')"
 d=$(dirname "$f")
 stop="${CLAUDE_PROJECT_DIR:-/}"
 # The edited file may be a chapter: walk up until a folder has the paper's main file.
 while :; do
-  out=$(cd "$d" 2>/dev/null && "$check" 2>&1) && exit 0
-  rc=$?
-  if [ "$rc" = 1 ]; then
-    echo "dabir-check found errors in the paper at $d:" >&2
-    printf '%s\n' "$out" | grep -E ': error: |^dabir-check:' >&2
-    exit 2
-  fi
-  [ "$rc" = 2 ] || exit 0
-  case "$d" in "$stop" | / | .) exit 0 ;; esac
+  rc=2 # a folder this edit is about to make has no paper yet
+  [ ! -d "$d" ] || { out=$(cd "$d" && "$check" 2>&1); rc=$?; }
+  [ "$rc" = 2 ] || break
+  case "$d" in "$stop" | / | .) break ;; esac
   d=$(dirname "$d")
 done
+warnings=$(printf '%s\n' "$out" | grep ': warning: ')
+if [ "$1" = --before ]; then
+  (umask 077 && printf '%s\n' "$warnings" >"$seen") 2>/dev/null
+  exit 0
+fi
+# An edit moves lines, so warnings are compared without their line numbers.
+new=$([ ! -f "$seen" ] || printf '%s\n' "$warnings" | awk -v seen="$seen" '
+  function key(l) { sub(/:[0-9]+: warning: /, ": ", l); return l }
+  BEGIN { while ((getline l < seen) > 0) had[key(l)]++ }
+  $0 != "" && had[key($0)]-- < 1')
+rm -f "$seen"
+[ "$rc" = 1 ] || [ "$rc" = 0 ] || exit 0
+[ "$rc" = 1 ] || [ -n "$new" ] || exit 0
+{
+  if [ "$rc" = 1 ]; then
+    echo "dabir-check found errors in the paper at $d:"
+    printf '%s\n' "$out" | grep -E ': error: |^dabir-check:'
+  fi
+  if [ -n "$new" ]; then
+    echo "New since this edit in the paper at $d (carry on if your next edit adds the missing label or entry):"
+    printf '%s\n' "$new"
+  fi
+} >&2
+exit 2
