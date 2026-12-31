@@ -4,6 +4,8 @@ Newest first. Every merged pull request adds a line under Unreleased; a release 
 
 ## Unreleased
 
+- Release pages show these notes again: the script that copies them printed nothing on Windows, and the Windows build is sometimes the one that creates the page. CI's Gate no longer passes when a job never got a machine to run on.
+
 ## 0.2.8
 
 - Fixed: the Claude Code plugin told Claude about broken braces, environments and missing files after an edit, but not about a reference left without its label or a citation key with no entry. It now passes those on too, only the ones the edit caused: warnings the paper already had stay quiet.

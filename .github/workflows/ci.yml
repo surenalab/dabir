@@ -174,14 +174,17 @@ jobs:
   # One check for branch protection to require, whatever ran. Skipped jobs count as passed, failed ones fail it.
   gate:
     name: Gate
-    needs: [web, rust, check-cli, mcp]
+    needs: [changes, web, rust, check-cli, mcp]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
       - name: Every job that ran is green
         run: |
-          echo "web: ${{ needs.web.result }}  rust: ${{ needs.rust.result }}  dabir-check: ${{ needs.check-cli.result }}  mcp: ${{ needs.mcp.result }}"
-          case "${{ needs.web.result }} ${{ needs.rust.result }} ${{ needs.check-cli.result }} ${{ needs.mcp.result }}" in
-            *failure*|*cancelled*) exit 1 ;;
-          esac
+          echo "changes: ${{ needs.changes.result }}  web: ${{ needs.web.result }}  rust: ${{ needs.rust.result }}  dabir-check: ${{ needs.check-cli.result }}  mcp: ${{ needs.mcp.result }}"
+          # Only these two pass: a job GitHub never found a runner for ends as "abandoned", not "failure".
+          # `changes` must succeed, because the others are skipped when it does not.
+          [ "${{ needs.changes.result }}" = success ] || exit 1
+          for result in ${{ join(needs.*.result, ' ') }}; do
+            case "$result" in success|skipped) ;; *) exit 1 ;; esac
+          done

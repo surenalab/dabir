@@ -106,9 +106,11 @@ jobs:
         id: notes
         shell: bash
         run: |
+          notes=$(node scripts/release-notes.mjs "${GITHUB_REF_NAME}")
+          [ -n "$notes" ] || { echo "release-notes.mjs printed nothing"; exit 1; }
           {
             echo "body<<__EOF__"
-            node scripts/release-notes.mjs "${GITHUB_REF_NAME}"
+            echo "$notes"
             echo "__EOF__"
           } >> "$GITHUB_OUTPUT"
       # macOS code signing and notarisation, only when the secrets exist. An empty APPLE_CERTIFICATE
