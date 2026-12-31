@@ -1,6 +1,6 @@
 // Drives the built server (dist/server.mjs) over stdio, as Claude Desktop does.
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
@@ -130,4 +130,15 @@ test('double-click: a source line to its place in the PDF, and a place back to t
   assert.deepEqual([at.page, at.y], [1, 300])
   const back = (await call('sync_to_source', { page: 1, x: 80, y: 301 })).structuredContent
   assert.deepEqual([back.file, back.line], ['main.tex', 17])
+})
+
+test('a paper that is not UTF-8 is shown but never written, so its accents survive', async () => {
+  const old = path.join(tmp, 'latin1')
+  mkdirSync(old)
+  const bytes = Buffer.from('\\documentclass{article}\n\\begin{document}\nPoincar\xe9. A first draft.\n\\end{document}\n', 'latin1')
+  writeFileSync(path.join(old, 'main.tex'), bytes)
+  assert.match(said(await call('open_paper', { folder: old })), /Main file: main\.tex/)
+  assert.match(said(await call('edit_paper', { folder: old, file: 'main.tex', old_text: 'A first draft.', new_text: 'A second draft.' })), /not saved as UTF-8/)
+  assert.equal((await call('load_file', { folder: old, file: 'main.tex' })).isError, true)
+  assert.deepEqual(readFileSync(path.join(old, 'main.tex')), bytes)
 })

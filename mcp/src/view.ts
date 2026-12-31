@@ -207,8 +207,11 @@ function setDirty(d: boolean) {
 
 async function load(file: string) {
   if (!folder) return
-  const r = await call<{ file: string; text: string; mtime: number }>('load_file', { folder, file })
-  if (!r) return
+  const r = await call<{ file: string; text: string; mtime: number }>('load_file', { folder, file }).catch((e: Error) => note(e.message, true))
+  if (!r) {
+    if (open_) ($('file') as HTMLSelectElement).value = open_.file
+    return
+  }
   editor.load(r.text)
   open_ = { file: r.file, mtime: r.mtime }
   setDirty(false)
@@ -258,6 +261,7 @@ async function save() {
 async function goTo(file: string, line: number) {
   select('source')
   if (open_?.file !== file) await load(file)
+  if (open_?.file !== file) return
   editor.goTo(line)
 }
 

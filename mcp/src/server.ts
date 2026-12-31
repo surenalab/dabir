@@ -47,6 +47,16 @@ function inside(dir: string, file: string) {
   return { abs, rel: rel.split(path.sep).join('/') }
 }
 
+/** The text of a file that will be written back. Reading Latin-1 as UTF-8 and saving it would destroy every accented letter. */
+async function editable(abs: string, rel: string) {
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await fs.readFile(abs))
+  } catch (e) {
+    if (e instanceof TypeError) throw new Error(`${rel} is not saved as UTF-8, so changing it here would damage its accented letters. Convert it to UTF-8 first.`, { cause: e })
+    throw e
+  }
+}
+
 async function walk(dir: string, rel = '', depth = 0): Promise<string[]> {
   if (depth > 4) return []
   const entries = await fs.readdir(path.join(dir, rel), { withFileTypes: true }).catch(() => [])
@@ -142,21 +152,20 @@ function compile(dir: string, main: string): Promise<Build> {
 }
 
 async function compileNow(dir: string, main: string): Promise<Build> {
-  {
-    const env = { ...process.env, PATH: await userPath() }
-    const bundled = '/Applications/Dabir.app/Contents/MacOS/tectonic'
-    const tectonic = existsSync(bundled) ? bundled : 'tectonic'
-    let r = await run(tectonic, ['-X', 'compile', main, '--keep-logs', '--synctex'], dir, env)
-    if (r.isMissing) r = await run('latexmk', ['-pdf', '-synctex=1', '-interaction=nonstopmode', main], dir, env)
-    const missing = r.isMissing
-    const build = {
-      isOk: r.code === 0,
-      message: r.code === 0 ? 'Compiled' : missing ? 'No TeX engine found. Install Tectonic (brew install tectonic) or the Dabir app.' : compileErrors(r.out) || r.out.trim().split('\n').slice(-6).join('\n'),
-      at: Date.now(),
-    }
-    builds.set(dir, build)
-    return build
+  const env = { ...process.env, PATH: await userPath() }
+  const bundled = '/Applications/Dabir.app/Contents/MacOS/tectonic'
+  const tectonic = process.env.DABIR_TECTONIC ?? (existsSync(bundled) ? bundled : 'tectonic') // the variable is for tests
+  let r = await run(tectonic, ['-X', 'compile', main, '--keep-logs', '--synctex'], dir, env)
+  // -norc: a latexmkrc is Perl, and opening a paper from someone else must not run it. Tectonic ignores it too.
+  if (r.isMissing) r = await run('latexmk', ['-norc', '-pdf', '-synctex=1', '-interaction=nonstopmode', main], dir, env)
+  const missing = r.isMissing
+  const build = {
+    isOk: r.code === 0,
+    message: r.code === 0 ? 'Compiled' : missing ? 'No TeX engine found. Install Tectonic (brew install tectonic) or the Dabir app.' : compileErrors(r.out) || r.out.trim().split('\n').slice(-6).join('\n'),
+    at: Date.now(),
   }
+  builds.set(dir, build)
+  return build
 }
 
 /** Compile a moment after the paper changes, if it holds together, so the PDF is current by the time anyone looks. */
@@ -166,6 +175,7 @@ function compileSoon(dir: string) {
     timers.delete(dir)
     const files = await walk(dir)
     const main = await mainOf(dir, files)
+    await compiling.get(dir) // it started before this change; joining it would leave an old PDF
     if (main && (await check(dir, main)).errors.length === 0) await compile(dir, main)
   }, 1200))
 }
@@ -281,7 +291,7 @@ function createServer() {
     try {
       const dir = await folderOf(f)
       const { abs, rel } = inside(dir, file)
-      const current = await fs.readFile(abs, 'utf8')
+      const current = await editable(abs, rel)
       const at = current.indexOf(old_text)
       if (old_text === '' || at < 0) return text(`old_text was not found in ${rel}. Read the file again; the author may have undone or changed it.`, true)
       if (current.indexOf(old_text, at + 1) >= 0) return text(`old_text appears more than once in ${rel}. Include more surrounding text.`, true)
@@ -354,7 +364,7 @@ function createServer() {
     try {
       const dir = await folderOf(f)
       const { abs, rel } = inside(dir, file)
-      const current = await fs.readFile(abs, 'utf8')
+      const current = await editable(abs, rel)
       const settled = settle(await baseOf(dir, rel, current), current, keep, undo)
       if (!settled) return text(`${rel} changed since the panel last looked. Look again.`, true)
       await fs.writeFile(basePath(dir, rel), settled.base)
@@ -377,7 +387,7 @@ function createServer() {
   }, async ({ folder: f, file }) => {
     try {
       const { abs, rel } = inside(await folderOf(f), file)
-      const [body, st] = await Promise.all([fs.readFile(abs, 'utf8'), fs.stat(abs)])
+      const [body, st] = await Promise.all([editable(abs, rel), fs.stat(abs)])
       return { content: [{ type: 'text', text: rel }], structuredContent: { file: rel, text: body, mtime: st.mtimeMs } }
     } catch (e) {
       return text(String((e as Error).message), true)
@@ -393,7 +403,7 @@ function createServer() {
     try {
       const dir = await folderOf(f)
       const { abs, rel } = inside(dir, file)
-      const [current, st] = await Promise.all([fs.readFile(abs, 'utf8'), fs.stat(abs)])
+      const [current, st] = await Promise.all([editable(abs, rel), fs.stat(abs)])
       // Never write over what someone else saved meanwhile, nor mix the author's edit into changes still under review.
       if (st.mtimeMs !== mtime) return text(`${rel} changed since the editor opened it. Reload it, then make the edit again.`, true)
       if ((await baseOf(dir, rel, current)) !== current) return text(`Keep or undo the changes to ${rel} waiting in Changes before editing it.`, true)

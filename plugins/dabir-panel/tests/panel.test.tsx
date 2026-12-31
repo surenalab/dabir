@@ -42,6 +42,7 @@ test('undo takes back exactly one edit, and refuses when the text moved on', () 
   expect(reverse('in the end', edit)).toBe('in teh end')
   expect(reverse('the cat and the dog', edit)).toBe(null)
   expect(reverse('nothing here', edit)).toBe(null)
+  expect(reverse('Poincar\uFFFD in the end', edit)).toBe(null)
   const write = { tool: 'Write' as const, oldText: 'before', newText: 'after' }
   expect(reverse('after', write)).toBe('before')
   expect(reverse('after, edited', write)).toBe(null)
