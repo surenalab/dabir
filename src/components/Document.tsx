@@ -114,6 +114,8 @@ interface Props {
   error: string | null;
   pdfTarget: (PdfPos & { stamp: number }) | null;
   onDismissError: () => void;
+  /** The banner carries news, not a failure. */
+  isNotice: boolean;
   onToggleLog: () => void;
   /** The terminal pane: shown or not, and a stamp that bumps when it should take focus. */
   terminal: { open: boolean; focusStamp: number; run?: { command: string; stamp: number } | null };
@@ -286,7 +288,7 @@ export function Document(p: Props) {
     const scale = stats?.scale ?? 1;
     return (
       <main className="document word-document">
-        {error && <div className="banner error" role="alert"><span>{error}</span><button onClick={p.onDismissError}>Dismiss</button></div>}
+        {error && <div className={p.isNotice ? "banner" : "banner error"} role={p.isNotice ? "status" : "alert"}><span>{error}</span><button onClick={p.onDismissError}>Dismiss</button></div>}
         {p.hostAway && <div className="banner" role="status"><span>The host has left. Your edits stay in this mirror and rejoin when they are back.</span></div>}
         <FileTabs root={project.root} files={openFiles} active={file} dirty={fileDirty} onSelect={onSelectFile} onClose={onCloseFile} />
         <div className="panes">
@@ -328,7 +330,7 @@ export function Document(p: Props) {
     // A folder is open but holds no manuscript: say so, rather than showing the welcome card over a full sidebar.
     return (
       <main className="document">
-        {error && <div className="banner error" role="alert"><span>{error}</span><button onClick={p.onDismissError}>Dismiss</button></div>}
+        {error && <div className={p.isNotice ? "banner" : "banner error"} role={p.isNotice ? "status" : "alert"}><span>{error}</span><button onClick={p.onDismissError}>Dismiss</button></div>}
         <div className="doc-empty">
           <div className="card">
             <h1>No manuscript in {project.name}</h1>
@@ -347,7 +349,7 @@ export function Document(p: Props) {
   if (!project || (source == null && mode !== "pdf")) {
     return (
       <main className="document">
-        {error && <div className="banner error" role="alert"><span>{error}</span><button onClick={p.onDismissError}>Dismiss</button></div>}
+        {error && <div className={p.isNotice ? "banner" : "banner error"} role={p.isNotice ? "status" : "alert"}><span>{error}</span><button onClick={p.onDismissError}>Dismiss</button></div>}
       {p.hostAway && <div className="banner" role="status"><span>The host has left. Your edits stay in this mirror and rejoin when they are back.</span></div>}
         <div className="doc-empty">
           <div className="card">
@@ -405,7 +407,7 @@ export function Document(p: Props) {
 
   return (
     <main className="document">
-      {error && <div className="banner error" role="alert"><span>{error}</span><button onClick={p.onDismissError}>Dismiss</button></div>}
+      {error && <div className={p.isNotice ? "banner" : "banner error"} role={p.isNotice ? "status" : "alert"}><span>{error}</span><button onClick={p.onDismissError}>Dismiss</button></div>}
       {p.hostAway && <div className="banner" role="status"><span>The host has left. Your edits stay in this mirror and rejoin when they are back.</span></div>}
       <Problems problems={grouped} mainFile={mainRel} agentReady={p.agentReady}
         onJump={(file, line) => p.onJumpFile(file, line)} onFix={p.onFix} />

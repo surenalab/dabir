@@ -143,7 +143,7 @@ export function SettingsSheet({ onClose, onSetup }: { onClose: () => void; onSet
           <Row label="Suggest changes" hint="Track changes for coauthors who do not use Git. Your insertions are underlined and your deletions struck through in your colour until someone accepts or rejects them, from the People tab or by hovering the text. Suggestions are saved in .dabir/changes.json and shared in live sessions. In a Word document this is Word's own Track Changes, saved in the .docx itself, which Word shows as it does its own. Also in the formatting bar.">
             <Toggle on={s.suggesting} onChange={(v) => updateSettings({ suggesting: v })} label="Suggest changes" />
           </Row>
-          <Row label="Check for updates when Dabir opens" hint="Asks GitHub for the newest version number. Nothing about you or your papers is sent, and nothing is installed until you choose Check for Updates….">
+          <Row label="Check for updates when Dabir opens" hint="Asks GitHub for the newest version number. Nothing about you or your papers is sent. Check for Updates… in the Dabir menu does the installing.">
             <Toggle on={s.updateCheck} onChange={(v) => updateSettings({ updateCheck: v })} label="Check for updates when Dabir opens" />
           </Row>
         </section>
