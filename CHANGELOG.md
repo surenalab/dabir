@@ -4,6 +4,8 @@ Newest first. Every merged pull request adds a line under Unreleased; a release 
 
 ## Unreleased
 
+## 0.2.7
+
 - Fixed: an agent run stopped with "the source path is neither a regular file nor a symlink to a regular file" in a paper whose files were not committed yet. Set Up Memory links each skill folder into `.agents/skills` and `.claude/skills`, and copying the paper for the run took those links for files. A Git repository inside the paper's folder stopped the run the same way. A follow-up request also dropped such links from the agent's copy.
 - Agent runs start sooner in a paper with many new files: Dabir asks Git once instead of once per file (400 new files: 0.5 s, from 7.5 s).
 
