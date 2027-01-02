@@ -4,6 +4,7 @@ Newest first. Every merged pull request adds a line under Unreleased; a release 
 
 ## Unreleased
 
+- Talk to the agent: a microphone button in the message box writes down what you say, for you to check and send. Hold it while you speak, or tap to start and tap to stop. It listens for the paper's own terms, its authors and the words in `.dabir/dictionary.txt`, and puts a near miss back as the paper spells it. It works offline in English; the sound stays in memory on this machine. Off until you turn it on in Settings, which fetches a 35 MB model once. Not on Linux yet.
 - Release pages show these notes again: the script that copies them printed nothing on Windows, and the Windows build is sometimes the one that creates the page. CI's Gate no longer passes when a job never got a machine to run on.
 
 ## 0.2.8

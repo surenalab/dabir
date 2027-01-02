@@ -38,7 +38,8 @@
     ],
     "createUpdaterArtifacts": true,
     "macOS": {
-      "minimumSystemVersion": "12.0"
+      "minimumSystemVersion": "12.0",
+      "entitlements": "Entitlements.plist"
     },
     "windows": {
       "digestAlgorithm": "sha256",
@@ -74,7 +75,10 @@
     },
     "resources": {
       "../templates": "templates/",
-      "../examples/score-anchor": "examples/score-anchor/"
+      "../examples/score-anchor": "examples/score-anchor/",
+      "../LICENSE": "licences/LICENSE",
+      "../THIRD-PARTY-NOTICES.md": "licences/THIRD-PARTY-NOTICES.md",
+      "tinyasr/LICENSE": "licences/TinyASR-LICENSE"
     }
   },
   "plugins": {

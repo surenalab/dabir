@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DEFAULTS, resetSettings, updateSettings, useSettings } from "../lib/settings";
 import { dictionaries, type Dictionary } from "../lib/spell";
 import { availableServers, serversFor } from "../lib/lsp";
 import { chord } from "../lib/keys";
+import { onSetupProgress, speechInstall, speechReady } from "../lib/backend";
+import { hasMicrophone } from "../lib/microphone";
 import { DEFAULT_SIGNAL } from "../lib/collab";
 
 const CODE_KINDS: [string, string][] = [["Python", "x.py"], ["Typst", "x.typ"], ["Julia", "x.jl"], ["R", "x.r"], ["JavaScript / TypeScript", "x.ts"], ["C / C++ / CUDA", "x.cpp"], ["Rust", "x.rs"], ["Lua", "x.lua"], ["Shell", "x.sh"], ["YAML", "x.yml"]];
@@ -26,6 +28,15 @@ export function SettingsSheet({ onClose, onSetup }: { onClose: () => void; onSet
   useEffect(() => { dictionaries().then(setDicts); }, []);
   const [servers, setServers] = useState<Set<string> | null>(null);
   useEffect(() => { availableServers().then(setServers).catch(() => setServers(new Set())); }, []);
+  const [speech, setSpeech] = useState<string | null>(null);   // the model's download, or why it failed
+  useEffect(() => onSetupProgress((p) => { if (p.task === "speech") setSpeech(p.done ? null : p.message); }), []);
+  const fetching = useRef(false);
+  const toggleSpeech = async (on: boolean) => {
+    if (!on) { updateSettings({ speech: false }); return; }
+    if (fetching.current) return;
+    fetching.current = true;
+    try { if (!(await speechReady())) await speechInstall(); setSpeech(null); updateSettings({ speech: true }); } catch (e) { setSpeech(String(e)); } finally { fetching.current = false; }
+  };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", onKey);
@@ -74,6 +85,15 @@ export function SettingsSheet({ onClose, onSetup }: { onClose: () => void; onSet
             </>
           )}
         </section>
+
+        {hasMicrophone() && (
+          <section className="share-section">
+            <h3>Speech</h3>
+            <Row label="Talk to the agent" hint={speech ?? "A microphone button in the message box: hold it, say what you want in English, and check the words before you send. It listens for this paper's own terms and the words in its dictionary. Turning it on fetches a 35 MB model once; the sound stays on this machine and is never saved."}>
+              <Toggle on={s.speech} onChange={(v) => void toggleSpeech(v)} label="Talk to the agent" />
+            </Row>
+          </section>
+        )}
 
         <section className="share-section">
           <h3>Live sessions</h3>

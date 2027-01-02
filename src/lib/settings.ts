@@ -19,6 +19,7 @@ export interface Settings {
   keymap: "standard" | "vim";   // source view key bindings
   formatOnSave: boolean;        // code files: run the project's formatter (ruff, prettier, rustfmt, clang-format…) on ⌘S
   focusMode: boolean;           // dim every paragraph but the current one, keep the typed line centred, hide the panels
+  speech: boolean;              // hold to talk in the agent box; on once its model is on this machine
   updateCheck: boolean;         // ask GitHub for a newer Dabir each time the app opens
   signalingUrl: string;         // meeting point for Anywhere sessions; empty means Dabir's own (collab.ts DEFAULT_SIGNAL)
   agentProvider: string;                // the agent the composer and the continuation key use
@@ -45,6 +46,7 @@ export const DEFAULTS: Settings = {
   keymap: "standard",
   formatOnSave: false,
   focusMode: false,
+  speech: false,
   updateCheck: true,
   signalingUrl: "",
   agentProvider: "claude",

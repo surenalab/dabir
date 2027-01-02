@@ -6,6 +6,8 @@ import {
 import { Segmented } from "./Segmented";
 import { Scrubber, stepKind } from "./Scrubber";
 import { EffortControl } from "./EffortControl";
+import { TalkButton } from "./TalkButton";
+import { hasMicrophone } from "../lib/microphone";
 import { renderMarkdown } from "../lib/md";
 import { updateSettings, useSettings } from "../lib/settings";
 import type { Comment, Peer } from "../lib/collab";
@@ -20,6 +22,9 @@ export type Tab = "agent" | "memory" | "people" | "history";
 export interface ChangeItem { id: string; author: string; color: string; kind: "insert" | "delete"; excerpt: string; at: number }
 
 interface Step { kind: "text" | "tool" | "log" | "thinking"; text: string; tool?: string | null; at: number }
+
+/** What the agent is told beside a dictated message: the paper in front of it settles what one listen alone cannot. */
+const asHeard = (listens: string[]) => (listens.length ? `\n\n(Spoken, so names and terms may be wrong. The recogniser heard:\n${listens.map((l) => `- ${l}`).join("\n")}\nTake the reading that fits the paper, and say which you took. Where a number, a name or new wording is still a guess, leave that part of the paper as it is and ask.)` : "");
 
 /** Which verb and icon a tool row gets, from the vendor's tool name. */
 function toolFace(name: string | null | undefined, detail: string): { verb: string; icon: React.ReactNode; kind: string } {
@@ -308,6 +313,8 @@ interface Props {
   onChanged: () => void;         // git status or files changed; reloads the open buffer from disk
   /** Writes the open buffer to disk when it is dirty, so a run starts from, and Accept lands on, what the author sees. */
   onBeforeRun: () => Promise<void>;
+  /** The paper's text and the author's dictionary, for the words speech listens for. */
+  paperForSpeech: () => Promise<{ source: string; dictionary: string[] }>;
   onOpenFile: (path: string) => void;
   onNote: (text: string) => void;
   /** Preview-only: start a run with this prompt once providers are ready. */
@@ -338,7 +345,7 @@ export interface ReviewHandle {
   reject: () => void;
 }
 
-export function Inspector({ project, onMakeProject, gitRepo, askFocus, prefill, tabRequest, onProviderReady, onSetup, onChanged, onBeforeRun, onOpenFile, onNote, live, peers, following, onJumpPeer, onFollowPeer, comments, currentFile, hasSelection, focus, onAddComment, onResolveComment, onReplyComment, onRemoveComment, onJumpComment, onShare, autoRun, changes, suggesting, onToggleSuggesting, onResolveChanges, onJumpChange, onReview, history, historyBusy, onRestoreStep, onUndoStep, historyFocus }: Props) {
+export function Inspector({ project, onMakeProject, gitRepo, askFocus, prefill, tabRequest, onProviderReady, onSetup, onChanged, onBeforeRun, paperForSpeech, onOpenFile, onNote, live, peers, following, onJumpPeer, onFollowPeer, comments, currentFile, hasSelection, focus, onAddComment, onResolveComment, onReplyComment, onRemoveComment, onJumpComment, onShare, autoRun, changes, suggesting, onToggleSuggesting, onResolveChanges, onJumpChange, onReview, history, historyBusy, onRestoreStep, onUndoStep, historyFocus }: Props) {
   const [commentDraft, setCommentDraft] = useState("");
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState("");
@@ -349,6 +356,7 @@ export function Inspector({ project, onMakeProject, gitRepo, askFocus, prefill, 
   const provider = settings.agentProvider;
   const setProvider = (id: string) => updateSettings({ agentProvider: id });
   const [draft, setDraft] = useState("");
+  const heard = useRef<string[]>([]);   // every listen behind the dictated part of the draft
   const [run, setRun] = useState<Run>({ phase: "idle" });
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -439,11 +447,11 @@ export function Inspector({ project, onMakeProject, gitRepo, askFocus, prefill, 
       await onBeforeRun();
       // Asking again while a run is under review continues that run: same worktree, its changes kept.
       const follow = run.phase === "review" && run.diff && run.diff.changes.length > 0 ? run : null;
-      const started = await agentRun(project.root, follow ? follow.provider : provider, prompt, model, effort, follow ? { runId: follow.runId, prompt: follow.prompt, reply: follow.summary } : null, focus);
+      const started = await agentRun(project.root, follow ? follow.provider : provider, prompt + asHeard(heard.current), model, effort, follow ? { runId: follow.runId, prompt: follow.prompt, reply: follow.summary } : null, focus);
       const turns: Turn[] | undefined = follow ? [...(follow.turns ?? []), { prompt: follow.prompt, summary: follow.summary, steps: follow.steps }] : undefined;
       // The earlier turn's changes stay on screen while the follow-up works on them.
       setRun({ phase: "running", runId: started.runId, worktree: started.worktree, prompt, steps: [], provider: follow ? follow.provider : provider, steer: steerLabel || undefined, started: Date.now(), turns, pending: follow?.diff ?? undefined });
-      setDraft("");
+      setDraft(""); heard.current = [];
       // The run set the repository up first: say so, and let the sidebar drop its "no git" badge.
       if (started.repoNote) { onNote(started.repoNote); onChanged(); }
     } catch (e) {
@@ -565,7 +573,7 @@ export function Inspector({ project, onMakeProject, gitRepo, askFocus, prefill, 
           <div className="composer">
             <textarea ref={textarea}
               placeholder={project ? (run.phase === "review" && run.diff && run.diff.changes.length > 0 ? "Ask for more on top of these changes…" : current?.installed ? `Ask ${current.label} to change the paper or rerun an experiment…` : "Choose an installed agent first") : "Open a paper first"}
-              value={draft} onChange={(e) => setDraft(e.target.value)}
+              value={draft} onChange={(e) => { setDraft(e.target.value); if (!e.target.value.trim()) heard.current = []; }}
               onKeyDown={(e) => { if (e.key === "Enter" && (isMac ? e.metaKey : e.ctrlKey)) { e.preventDefault(); send(); } }}
               disabled={!project || !current?.installed || run.phase === "running"} aria-label="Message to the agent" />
             <div className="bar">
@@ -577,6 +585,10 @@ export function Inspector({ project, onMakeProject, gitRepo, askFocus, prefill, 
                       onChange={(m, e) => updateSettings({ agentModel: { ...settings.agentModel, [provider]: m }, agentEffort: { ...settings.agentEffort, [provider]: e } })}
                       onCustom={modelOpts.custom ? () => { const id = window.prompt(`Model id for ${current.label}:`, model)?.trim(); if (id != null) setModel(id); } : undefined} />
                   ) : <span className="effort-pill reading" role="status" aria-live="polite"><Loader2 aria-hidden className="spin" /> models…</span>
+                )}
+                {settings.speech && hasMicrophone() && (
+                  <TalkButton paper={paperForSpeech} onNote={onNote} disabled={!project || !current?.installed || run.phase === "running"}
+                    onHeard={(text, listens) => { heard.current.push(...listens); setDraft((d) => (d.trim() ? `${d.trimEnd()} ${text}` : text)); textarea.current?.focus(); }} />
                 )}
                 <button className="send" disabled={!draft.trim() || run.phase === "running"} aria-label="Send to agent" onClick={send}><ArrowUp /></button>
               </span>

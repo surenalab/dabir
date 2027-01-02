@@ -300,6 +300,11 @@ export default function App() {
   }, [project, map]);
   const paperWordsNow = project && map && map.files.length > 1 && paperWords?.root === project.root ? paperWords.words : null;
 
+  const paperForSpeech = useCallback(async () => {
+    const files = project && map ? await Promise.all(map.files.map(([r]) => readText(`${project.root}/${r}`).catch(() => ""))) : [];
+    return { source: [sourceRef.current ?? "", ...files].join("\n\n"), dictionary };
+  }, [project, map, dictionary]);
+
   const openFolder = useCallback(async (folder: string, main?: string | null) => {
     // Opening another paper is a file switch: the open document goes to disk first, as it does in selectFile and
     // Close Paper. selectFile at the foot of this callback flushes too, but only when the new paper has a
@@ -1507,7 +1512,7 @@ export default function App() {
         onPdfComment={onPdfComment} pdfFindRequest={pdfFindRequest} editorRef={editorRef} onFind={() => command("find")} onCommentSelection={() => { if (!inspectorOpen) toggleInspector(); setAskFocus(0); setNote("Type the comment in the People tab; it attaches to your selection."); }} hasSelection={selection.to > selection.from}
         review={docReview} dictionary={dictionary} onAddWord={addWord} onContinue={continueWithAgent} splitRatio={splitRatio} onSplitRatio={setSplitRatio} onPin={(id) => { const c = allComments.find((x) => x.id === id); if (c) jumpToComment(c); }}
         assist={assist} word={wordPane} wordRef={wordRef} />
-      <Inspector project={project} onMakeProject={() => void makePaperProject()} onSetup={() => openSetup("agents")} gitRepo={!!git?.isRepo} askFocus={askFocus} prefill={prefill} tabRequest={tabRequest} onProviderReady={setAgentReady} onChanged={onChanged} onBeforeRun={flush} onOpenFile={selectFile} history={versions} historyBusy={historyBusy} onRestoreStep={restoreVersion} onUndoStep={undoVersion} historyFocus={historyFocus} onNote={setNote} autoRun={autoRun} onReview={setReview}
+      <Inspector project={project} onMakeProject={() => void makePaperProject()} onSetup={() => openSetup("agents")} gitRepo={!!git?.isRepo} askFocus={askFocus} prefill={prefill} tabRequest={tabRequest} onProviderReady={setAgentReady} onChanged={onChanged} onBeforeRun={flush} paperForSpeech={paperForSpeech} onOpenFile={selectFile} history={versions} historyBusy={historyBusy} onRestoreStep={restoreVersion} onUndoStep={undoVersion} historyFocus={historyFocus} onNote={setNote} autoRun={autoRun} onReview={setReview}
         live={!!live} peers={peers} following={followId} onJumpPeer={jumpToPeer} onFollowPeer={followPeer} comments={allComments} currentFile={rel(file)} hasSelection={selection.to > selection.from} focus={agentFocus}
         changes={changeItems} suggesting={settings.suggesting} onToggleSuggesting={toggleSuggesting} onResolveChanges={resolveChange} onJumpChange={jumpToChange}
         onAddComment={(t) => addCommentAtSelection(t)} onResolveComment={resolveAnyComment} onReplyComment={replyAnyComment} onRemoveComment={removeAnyComment} onJumpComment={jumpToComment} onShare={() => setSheet("share")} />
