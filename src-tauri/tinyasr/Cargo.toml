@@ -1,0 +1,15 @@
+# TinyASR, unmodified: https://github.com/dkaraush/tinyasr at 82df8aaa266baacd80f54f80459028dd24e55b31 (Apache-2.0).
+# Copied in because a Git dependency would fetch every language model with it, over 500 MB. To update: replace src/ and this commit.
+[package]
+name = "tinyasr"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+
+[features]
+default = ["std"]
+std = []
+c-api = []
+
+[lints.rust]
+dead_code = "allow" # one field upstream never reads
