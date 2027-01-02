@@ -691,6 +691,12 @@ button { background: none; border: 0; padding: 0; cursor: default; }
 .composer .send { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); }
 .composer .send:disabled { background: var(--line-strong); color: var(--paper); }
 .composer .send svg { width: 15px; height: 15px; stroke-width: 2; }
+.talk { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: var(--ink-3); touch-action: none; transition: background-color var(--dur-fast), color var(--dur-fast); }
+.talk:hover:not(:disabled) { background: var(--wash-hover); color: var(--ink); }
+.talk.on, .talk.on:hover { background: var(--accent-wash); color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.talk:disabled:not(.busy) { color: var(--ink-4); }
+.talk svg { width: 15px; height: 15px; stroke-width: 2; }
+.talk .spin { animation: spin 1.2s linear infinite; }
 .composer-note { font-size: var(--text-xs); color: var(--ink-3); padding: 0 var(--space-1); line-height: 1.5; }
 .composer-note.warn { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 var(--space-2); padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--paper-2); color: var(--ink-2); }
 .composer-note.warn svg { width: 14px; height: 14px; flex: none; color: var(--warn); margin-top: 1px; }

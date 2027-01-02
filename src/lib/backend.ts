@@ -557,6 +557,18 @@ export async function setupInstallTypst(): Promise<string> {
   if (!native) { await sampleProgress("typst", ["Finding the latest release…", "Downloading Typst v0.15.1 · 4 of 14 MB", "Downloading Typst v0.15.1 · 11 of 14 MB", "Unpacking…"], "Typst 0.15.1 is installed."); return "/Users/me/Library/Application Support/com.surenalab.dabir/bin/typst"; }
   return invoke<string>("setup_install_typst");
 }
+/** Whether the speech model is on this machine. */
+export async function speechReady(): Promise<boolean> { return native ? invoke<boolean>("speech_ready") : false; }
+/** Fetch the speech model; progress arrives as setup progress with task `speech`. */
+export async function speechInstall(): Promise<void> {
+  if (!native) { await sampleProgress("speech", ["Downloading the speech model · 12 of 31 MB", "Downloading the speech model · 26 of 31 MB"], "Ready."); return; }
+  await invoke("speech_install");
+}
+/** 16 kHz samples as text, several listens of it, best first; `phrases` are the paper's words to listen for. */
+export async function speechListen(sound: Float32Array, phrases: string[]): Promise<string[]> {
+  if (!native) { await wait(600); return ["Shorten the caption of figure two and site the anchor.", "Shorten the caption of figure two, and cite the anchor."]; }
+  return invoke<string[]>("speech_listen", new Uint8Array(sound.buffer), { headers: { "x-dabir-phrases": encodeURIComponent(JSON.stringify(phrases)) } });
+}
 let setupHandlers: ((p: SetupProgress) => void)[] = [];
 export function onSetupProgress(handler: (p: SetupProgress) => void): () => void {
   if (!native) { setupHandlers.push(handler); return () => { setupHandlers = setupHandlers.filter((h) => h !== handler); }; }

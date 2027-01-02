@@ -5,6 +5,7 @@ Dabir is licensed under the AGPL-3.0 (see LICENSE). It bundles or depends on the
 ## Bundled programs and assets
 
 - **Tectonic** (the LaTeX engine sidecar): MIT licence, copyright the Tectonic Project. https://tectonic-typesetting.github.io
+- **TinyASR** (speech to text; source in `src-tauri/tinyasr`, unmodified): Apache License 2.0. Its English model and the **Silero VAD** model (MIT licence, copyright Silero Team) are not bundled: Dabir fetches them from the TinyASR page on Hugging Face when speech is turned on. https://github.com/dkaraush/tinyasr
 - **PDF.js**: Apache License 2.0, copyright Mozilla Foundation.
 - **KaTeX**: MIT licence, copyright Khan Academy.
 - **CodeMirror 6**: MIT licence, copyright Marijn Haverbeke and contributors.

@@ -18,6 +18,7 @@ mod relay;
 mod setup;
 mod single;
 mod spawn;
+pub mod speech;
 mod synctex;
 mod templates;
 mod terminal;
@@ -1193,6 +1194,47 @@ async fn setup_install_typst(app: AppHandle) -> Result<String, String> {
     .await
     .map_err(|e| e.to_string())?
     .map(|p| p.to_string_lossy().to_string())
+}
+
+/// Where the speech model lives once the author turns speech on.
+fn speech_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    Ok(data.join("speech"))
+}
+
+#[tauri::command]
+fn speech_ready(app: AppHandle) -> bool {
+    speech_dir(&app).is_ok_and(|d| speech::ready(&d))
+}
+
+/// Fetch the speech model (35 MB); `setup-progress` events with task `speech`.
+#[tauri::command]
+async fn speech_install(app: AppHandle) -> Result<(), String> {
+    let dir = speech_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || speech::install(&setup::window_report(&app), &dir))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// A recording as text, several listens of it. The sound is the raw body; the words to listen for, as JSON, travel in a header.
+#[tauri::command]
+async fn speech_listen(
+    app: AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<Vec<String>, String> {
+    let tauri::ipc::InvokeBody::Raw(sound) = request.body() else {
+        return Err("speech_listen needs a raw body".into());
+    };
+    let phrases = request
+        .headers()
+        .get("x-dabir-phrases")
+        .and_then(|v| v.to_str().ok())
+        .ok_or("speech_listen needs the x-dabir-phrases header")?;
+    let (phrases, sound) = (word::percent_decode(phrases)?, sound.clone());
+    let dir = speech_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || speech::listen(&dir, &sound, &phrases))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Fetched kits live here, keyed by id and version, so a paper can be started offline afterwards.
@@ -3270,6 +3312,9 @@ pub fn run() {
             setup_status,
             setup_warm_latex,
             setup_install_typst,
+            speech_ready,
+            speech_install,
+            speech_listen,
             open_project,
             paper_map,
             term_open,

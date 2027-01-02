@@ -7,7 +7,7 @@
 
 use serde::Serialize;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::OnceLock;
@@ -485,19 +485,10 @@ fn typst_url(asset: &str) -> (String, String) {
     )
 }
 
-/// Download Typst for this machine into the managed bin folder and return the binary's path.
-pub fn install_typst(report: Report, bin: &Path) -> Result<PathBuf, String> {
-    fs::create_dir_all(bin).map_err(|e| e.to_string())?;
-    let (asset, _) = typst_asset();
-    emit(report, "typst", "Finding the latest release…", Some(0.0));
-    let (url, tag) = typst_url(asset);
-    emit(
-        report,
-        "typst",
-        format!("Downloading Typst {}…", tag),
-        Some(0.02),
-    );
-    let mut resp = ureq::get(&url)
+/// Fetch `url` into memory, reporting megabytes as they arrive up to nine tenths of the bar.
+pub fn download(report: Report, task: &str, what: &str, url: &str) -> Result<Vec<u8>, String> {
+    emit(report, task, format!("Downloading {}…", what), Some(0.02));
+    let mut resp = ureq::get(url)
         .header("User-Agent", "dabir")
         .config()
         .timeout_global(Some(std::time::Duration::from_secs(600)))
@@ -511,50 +502,51 @@ pub fn install_typst(report: Report, bin: &Path) -> Result<PathBuf, String> {
         .and_then(|v| v.to_str().ok())
         .and_then(|s| s.parse().ok());
     let mut reader = resp.body_mut().as_reader();
-    let tmp = std::env::temp_dir().join(format!("dabir-typst-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&tmp);
-    fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
-    let archive = tmp.join(asset);
-    {
-        let mut file = fs::File::create(&archive).map_err(|e| e.to_string())?;
-        let mut buf = [0u8; 64 * 1024];
-        let mut got = 0u64;
-        let mut last = 0.0f32;
-        loop {
-            let n = reader
-                .read(&mut buf)
-                .map_err(|e| format!("Download interrupted: {}", e))?;
-            if n == 0 {
-                break;
-            }
-            file.write_all(&buf[..n]).map_err(|e| e.to_string())?;
-            got += n as u64;
-            if let Some(t) = total.filter(|t| *t > 0) {
-                let f = 0.02 + 0.88 * (got as f32 / t as f32);
-                if f - last > 0.01 {
-                    last = f;
-                    emit(
-                        report,
-                        "typst",
-                        format!(
-                            "Downloading Typst {} · {} of {} MB",
-                            tag,
-                            got / 1_048_576,
-                            t / 1_048_576
-                        ),
-                        Some(f),
-                    );
-                }
+    let mut bytes = Vec::new();
+    let mut buf = [0u8; 64 * 1024];
+    let mut last = 0.0f32;
+    loop {
+        let n = reader
+            .read(&mut buf)
+            .map_err(|e| format!("Download interrupted: {}", e))?;
+        if n == 0 {
+            return Ok(bytes);
+        }
+        bytes.extend_from_slice(&buf[..n]);
+        if let Some(t) = total.filter(|t| *t > 0) {
+            let f = 0.02 + 0.88 * (bytes.len() as f32 / t as f32);
+            if f - last > 0.01 {
+                last = f;
+                let mb = |n: u64| n / 1_048_576;
+                let (got, all) = (mb(bytes.len() as u64), mb(t));
+                emit(
+                    report,
+                    task,
+                    format!("Downloading {} · {} of {} MB", what, got, all),
+                    Some(f),
+                );
             }
         }
     }
+}
+
+/// Download Typst for this machine into the managed bin folder and return the binary's path.
+pub fn install_typst(report: Report, bin: &Path) -> Result<PathBuf, String> {
+    fs::create_dir_all(bin).map_err(|e| e.to_string())?;
+    let (asset, _) = typst_asset();
+    emit(report, "typst", "Finding the latest release…", Some(0.0));
+    let (url, tag) = typst_url(asset);
+    let bytes = download(report, "typst", &format!("Typst {}", tag), &url)?;
+    let tmp = std::env::temp_dir().join(format!("dabir-typst-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
     emit(report, "typst", "Unpacking…", Some(0.92));
     let out = tmp.join("out");
     fs::create_dir_all(&out).map_err(|e| e.to_string())?;
     if asset.ends_with(".zip") {
-        let bytes = fs::read(&archive).map_err(|e| e.to_string())?;
         unzip(&bytes, &out)?;
     } else {
+        let archive = tmp.join(asset);
+        fs::write(&archive, &bytes).map_err(|e| e.to_string())?;
         // bsdtar on macOS and GNU tar on Linux both open .tar.xz themselves.
         let st = crate::spawn::tool("tar")
             .arg("-xf")

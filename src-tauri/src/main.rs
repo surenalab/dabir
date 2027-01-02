@@ -8,5 +8,9 @@ fn main() {
     if args.first().map(String::as_str) == Some("--check") {
         std::process::exit(dabir_lib::check::cli(&args[1..]));
     }
+    // The speech recogniser in a process of its own (speech.rs), so that a crash in it stays there.
+    if args.first().map(String::as_str) == Some("--listen") {
+        std::process::exit(dabir_lib::speech::cli(&args[1..]));
+    }
     dabir_lib::run()
 }
