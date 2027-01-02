@@ -75,7 +75,10 @@
     },
     "resources": {
       "../templates": "templates/",
-      "../examples/score-anchor": "examples/score-anchor/"
+      "../examples/score-anchor": "examples/score-anchor/",
+      "../LICENSE": "licences/LICENSE",
+      "../THIRD-PARTY-NOTICES.md": "licences/THIRD-PARTY-NOTICES.md",
+      "tinyasr/LICENSE": "licences/TinyASR-LICENSE"
     }
   },
   "plugins": {

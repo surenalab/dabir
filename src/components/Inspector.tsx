@@ -24,7 +24,7 @@ export interface ChangeItem { id: string; author: string; color: string; kind: "
 interface Step { kind: "text" | "tool" | "log" | "thinking"; text: string; tool?: string | null; at: number }
 
 /** What the agent is told beside a dictated message: the paper in front of it settles what one listen alone cannot. */
-const asHeard = (listens: string[]) => (listens.length ? `\n\n(Spoken, so names and terms may be wrong. The recogniser heard:\n${listens.map((l) => `- ${l}`).join("\n")}\nTake the reading that fits the paper, and say which you took where it changes what you do.)` : "");
+const asHeard = (listens: string[]) => (listens.length ? `\n\n(Spoken, so names and terms may be wrong. The recogniser heard:\n${listens.map((l) => `- ${l}`).join("\n")}\nTake the reading that fits the paper, and say which you took. Where a number, a name or new wording is still a guess, leave that part of the paper as it is and ask.)` : "");
 
 /** Which verb and icon a tool row gets, from the vendor's tool name. */
 function toolFace(name: string | null | undefined, detail: string): { verb: string; icon: React.ReactNode; kind: string } {
